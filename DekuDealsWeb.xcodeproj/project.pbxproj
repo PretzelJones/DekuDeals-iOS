@@ -1,0 +1,481 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1296D7E7E72F601620DCBDAC /* GameFlyLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00E66E5B189864452727031D /* GameFlyLink.swift */; };
+		13CDF76F241FCC1327549D42 /* SiteChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 043028F7E1BCE8CFF4352C66 /* SiteChrome.swift */; };
+		2302A3D97AC1418392D2FC72 /* HeroImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B32638C222074AD8BDF7FF1 /* HeroImages.swift */; };
+		39E046A88921B9863C1C34E6 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02BC74B2DB8FA29A436F6F76 /* Theme.swift */; };
+		4F7E088A59924339E9991838 /* WebPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A64B1A9568182AA9B333D49A /* WebPage.swift */; };
+		586F32E0EB3F5C4E9C17B812 /* GameFly.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC6CD4FE11F468B3391DDC6 /* GameFly.swift */; };
+		6453D66C1DC288725B86ED88 /* FormatURLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6823E791066B0F629308A702 /* FormatURLTests.swift */; };
+		79FAE22D3CAC223805D7E71C /* ListControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0698AB7E5B74608891C201D2 /* ListControlsView.swift */; };
+		9055F6EA7830F1E2F6CFB392 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 31D5CBC2894F2E55798D5073 /* Foundation.framework */; };
+		9FCC5C85CC9FBCA8AC751AE8 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00064E4C994B0C0B6833EEC1 /* ContentView.swift */; };
+		B558F084865377F727FAD3ED /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 31D5CBC2894F2E55798D5073 /* Foundation.framework */; };
+		CA00F30F9B62FE52C5F80F8E /* AdBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98423C5A3D4D3F33C13CE12B /* AdBlock.swift */; };
+		D0173D63688717FB0E6D6A6F /* FormatURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C502DCE34CC14270480E282 /* FormatURL.swift */; };
+		DC25C530C72307F6EA43B10C /* DekuDealsWebApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BE690680B68E3ABF1346DBC /* DekuDealsWebApp.swift */; };
+		E7CCD7264913ED1E5EEB8E16 /* FormatURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C502DCE34CC14270480E282 /* FormatURL.swift */; };
+		F5F17D29B1FC47FA54E81511 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 272175CA92CF5B9C29BA676F /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		00064E4C994B0C0B6833EEC1 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		00E66E5B189864452727031D /* GameFlyLink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GameFlyLink.swift; sourceTree = "<group>"; };
+		02BC74B2DB8FA29A436F6F76 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		043028F7E1BCE8CFF4352C66 /* SiteChrome.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SiteChrome.swift; sourceTree = "<group>"; };
+		0698AB7E5B74608891C201D2 /* ListControlsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ListControlsView.swift; sourceTree = "<group>"; };
+		113199175F0D7009D7A3AC20 /* DekuDealsWeb.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = DekuDealsWeb.entitlements; sourceTree = "<group>"; };
+		272175CA92CF5B9C29BA676F /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		31D5CBC2894F2E55798D5073 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS14.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		3C502DCE34CC14270480E282 /* FormatURL.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FormatURL.swift; sourceTree = "<group>"; };
+		4B32638C222074AD8BDF7FF1 /* HeroImages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HeroImages.swift; sourceTree = "<group>"; };
+		4BE690680B68E3ABF1346DBC /* DekuDealsWebApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DekuDealsWebApp.swift; sourceTree = "<group>"; };
+		4EC6CD4FE11F468B3391DDC6 /* GameFly.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GameFly.swift; sourceTree = "<group>"; };
+		5C354DDCCE52A59CF82C55B6 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5EDD3068A1CC95836D958C3A /* DekuDealsWeb.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DekuDealsWeb.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6823E791066B0F629308A702 /* FormatURLTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FormatURLTests.swift; sourceTree = "<group>"; };
+		98423C5A3D4D3F33C13CE12B /* AdBlock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdBlock.swift; sourceTree = "<group>"; };
+		A64B1A9568182AA9B333D49A /* WebPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebPage.swift; sourceTree = "<group>"; };
+		AACF155D356535CC85E62A0D /* DekuDealsWebTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DekuDealsWebTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		48E2C447BF1CBFB2F2D8F3F4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B558F084865377F727FAD3ED /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F5F259AD89ADA29C7731F2FD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9055F6EA7830F1E2F6CFB392 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		44B0DCFF9CF2BA20950016E0 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				31D5CBC2894F2E55798D5073 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		70C869F36040A44109095A22 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5EDD3068A1CC95836D958C3A /* DekuDealsWeb.app */,
+				AACF155D356535CC85E62A0D /* DekuDealsWebTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		71EDD7D0724C9F595B5B9C7D /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				44B0DCFF9CF2BA20950016E0 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		AAF7F02CA02E474A069DD3CE /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				4BE690680B68E3ABF1346DBC /* DekuDealsWebApp.swift */,
+				00064E4C994B0C0B6833EEC1 /* ContentView.swift */,
+				A64B1A9568182AA9B333D49A /* WebPage.swift */,
+				3C502DCE34CC14270480E282 /* FormatURL.swift */,
+				02BC74B2DB8FA29A436F6F76 /* Theme.swift */,
+				98423C5A3D4D3F33C13CE12B /* AdBlock.swift */,
+				00E66E5B189864452727031D /* GameFlyLink.swift */,
+				272175CA92CF5B9C29BA676F /* Assets.xcassets */,
+				043028F7E1BCE8CFF4352C66 /* SiteChrome.swift */,
+				0698AB7E5B74608891C201D2 /* ListControlsView.swift */,
+				4B32638C222074AD8BDF7FF1 /* HeroImages.swift */,
+				4EC6CD4FE11F468B3391DDC6 /* GameFly.swift */,
+			);
+			name = Sources;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		B83BC2CC1B897846B706CBDE = {
+			isa = PBXGroup;
+			children = (
+				70C869F36040A44109095A22 /* Products */,
+				71EDD7D0724C9F595B5B9C7D /* Frameworks */,
+				AAF7F02CA02E474A069DD3CE /* Sources */,
+				FF3E5ADBA3817180439861ED /* Tests */,
+				113199175F0D7009D7A3AC20 /* DekuDealsWeb.entitlements */,
+				5C354DDCCE52A59CF82C55B6 /* Info.plist */,
+			);
+			sourceTree = "<group>";
+		};
+		FF3E5ADBA3817180439861ED /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				6823E791066B0F629308A702 /* FormatURLTests.swift */,
+			);
+			name = Tests;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		15509EA5F6965D1CF153D40E /* DekuDealsWebTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0BEEA06556ECC0CC9AB3C3A1 /* Build configuration list for PBXNativeTarget "DekuDealsWebTests" */;
+			buildPhases = (
+				8624ADA057E1B49D9116D113 /* Sources */,
+				F5F259AD89ADA29C7731F2FD /* Frameworks */,
+				678181CFE20BE212C4EB05FD /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DekuDealsWebTests;
+			productName = DekuDealsWebTests;
+			productReference = AACF155D356535CC85E62A0D /* DekuDealsWebTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		69D949D7C8342F91D9BA5CED /* DekuDealsWeb */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA88C1A855CC1F95E1090724 /* Build configuration list for PBXNativeTarget "DekuDealsWeb" */;
+			buildPhases = (
+				5391B840C6C33A3A31D7AFF7 /* Sources */,
+				48E2C447BF1CBFB2F2D8F3F4 /* Frameworks */,
+				1E439F9180DB191CE73E9E8D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DekuDealsWeb;
+			productName = DekuDealsWeb;
+			productReference = 5EDD3068A1CC95836D958C3A /* DekuDealsWeb.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C9BAB37DD2E9FF1E436D3CF3 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+			};
+			buildConfigurationList = 0BFD954700091E71C8469ADD /* Build configuration list for PBXProject "DekuDealsWeb" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = B83BC2CC1B897846B706CBDE;
+			productRefGroup = 70C869F36040A44109095A22 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				69D949D7C8342F91D9BA5CED /* DekuDealsWeb */,
+				15509EA5F6965D1CF153D40E /* DekuDealsWebTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1E439F9180DB191CE73E9E8D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F5F17D29B1FC47FA54E81511 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		678181CFE20BE212C4EB05FD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5391B840C6C33A3A31D7AFF7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DC25C530C72307F6EA43B10C /* DekuDealsWebApp.swift in Sources */,
+				9FCC5C85CC9FBCA8AC751AE8 /* ContentView.swift in Sources */,
+				4F7E088A59924339E9991838 /* WebPage.swift in Sources */,
+				D0173D63688717FB0E6D6A6F /* FormatURL.swift in Sources */,
+				39E046A88921B9863C1C34E6 /* Theme.swift in Sources */,
+				CA00F30F9B62FE52C5F80F8E /* AdBlock.swift in Sources */,
+				1296D7E7E72F601620DCBDAC /* GameFlyLink.swift in Sources */,
+				13CDF76F241FCC1327549D42 /* SiteChrome.swift in Sources */,
+				79FAE22D3CAC223805D7E71C /* ListControlsView.swift in Sources */,
+				2302A3D97AC1418392D2FC72 /* HeroImages.swift in Sources */,
+				586F32E0EB3F5C4E9C17B812 /* GameFly.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8624ADA057E1B49D9116D113 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E7CCD7264913ED1E5EEB8E16 /* FormatURL.swift in Sources */,
+				6453D66C1DC288725B86ED88 /* FormatURLTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		18871110A802AE47E3B86055 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		475442154584FEC476805B85 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = Z4JJZ2GKLM;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pattywagon.dekudealsweb.tests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		89E5D1EFC6EEC4CF00897A82 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = DekuDealsWeb.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Z4JJZ2GKLM;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Deku Deals";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pattywagon.dekudealsweb;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B7CC9A30C5A46FA8028618A1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = DekuDealsWeb.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Z4JJZ2GKLM;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Deku Deals";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pattywagon.dekudealsweb;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		DC06CD609BEA789E747B9342 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F9E6222FBC07ACD112F00807 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = Z4JJZ2GKLM;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pattywagon.dekudealsweb.tests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0BEEA06556ECC0CC9AB3C3A1 /* Build configuration list for PBXNativeTarget "DekuDealsWebTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F9E6222FBC07ACD112F00807 /* Release */,
+				475442154584FEC476805B85 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0BFD954700091E71C8469ADD /* Build configuration list for PBXProject "DekuDealsWeb" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				18871110A802AE47E3B86055 /* Debug */,
+				DC06CD609BEA789E747B9342 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CA88C1A855CC1F95E1090724 /* Build configuration list for PBXNativeTarget "DekuDealsWeb" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B7CC9A30C5A46FA8028618A1 /* Release */,
+				89E5D1EFC6EEC4CF00897A82 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = C9BAB37DD2E9FF1E436D3CF3 /* Project object */;
+}
