@@ -82,6 +82,7 @@ struct ContentView: View {
             }
         }
         .tint(Theme.blue)
+        .modifier(PagingTabBar(page: pages.page(selection)))
         .sheet(isPresented: $showingAccount) { AccountSheet(page: pages.accountPage) }
         // The choice is its own object, so the page follows it directly: picking All / Digital / Physical reloads the
         // page on screen (a list or a game's page) in that format at once.
@@ -90,21 +91,75 @@ struct ContentView: View {
     }
 
     private func screen(_ tab: SiteTab) -> some View {
-        VStack(spacing: 0) {
-            TopBar(choice: pages.choice, page: pages.page(tab), home: { pages.page(.home).goToRoot(); selection = .home },
-                   account: { showingAccount = true })
-            // The page runs under the glass tab bar; the web view keeps its last lines clear of it.
-            PageView(page: pages.page(tab))
-                .ignoresSafeArea(.container, edges: .bottom)
-                .overlay {
-                    if tab == .browse && browseMenu {
-                        BrowseMenu(menu: pages.menu) { url in
-                            pages.page(.browse).open(url)
-                            browseMenu = false
-                        }
+        // The page runs under the translucent top bar and the glass tab bar; the web view keeps its first and last
+        // lines clear of them.
+        PageView(page: pages.page(tab))
+            .overlay {
+                if tab == .browse && browseMenu {
+                    BrowseMenu(menu: pages.menu) { url in
+                        pages.page(.browse).open(url)
+                        browseMenu = false
                     }
                 }
+            }
+            .ignoresSafeArea(.container, edges: [.top, .bottom])
+            .safeAreaInset(edge: .top, spacing: 0) {
+                TopBar(choice: pages.choice, page: pages.page(tab), home: { pages.page(.home).goToRoot(); selection = .home },
+                       account: { showingAccount = true })
+            }
+    }
+}
+
+/// The tab bar stays full size, with the page selector above it (in the tab bar's own glass) while the page on
+/// screen is a list of more than one page (iOS 26.1 and later).
+private struct PagingTabBar: ViewModifier {
+    @ObservedObject var page: WebPage
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            content
+                .tabBarMinimizeBehavior(.never)
+                .tabViewBottomAccessory(isEnabled: page.paging != nil) { PageSelector(page: page) }
+        } else {
+            content
         }
+    }
+}
+
+/// Previous, "Page N of M" (tap to pick a page), next.
+private struct PageSelector: View {
+    @ObservedObject var page: WebPage
+
+    var body: some View {
+        let current = page.paging?.page ?? 1, last = page.paging?.pages ?? 1
+        HStack {
+            Button { page.goToPage(current - 1) } label: {
+                Image(systemName: "chevron.left").frame(width: 44, height: 36).contentShape(Rectangle())
+            }
+            .disabled(current <= 1)
+            .accessibilityLabel("Previous page")
+            Spacer()
+            Menu {
+                Picker("Page", selection: Binding(get: { current }, set: { page.goToPage($0) })) {
+                    ForEach(1...max(last, 1), id: \.self) { Text("Page \($0)").tag($0) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Page \(current) of \(last)").font(.subheadline.weight(.semibold))
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
+                }
+                .foregroundStyle(.primary)
+            }
+            Spacer()
+            Button { page.goToPage(current + 1) } label: {
+                Image(systemName: "chevron.right").frame(width: 44, height: 36).contentShape(Rectangle())
+            }
+            .disabled(current >= last)
+            .accessibilityLabel("Next page")
+        }
+        .font(.body.weight(.semibold))
+        .tint(.primary)
+        .padding(.horizontal, 8)
     }
 }
 
@@ -112,15 +167,27 @@ struct ContentView: View {
 private struct AccountSheet: View {
     @ObservedObject var page: WebPage
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(GameFlyPlan.enabledKey) private var gameFly = true
     @AppStorage(GameFlyPlan.budgetKey) private var budgetPlan = true
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Toggle(isOn: $budgetPlan) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("GameFly Budget plan")
-                        Text("Show rentals only for Budget Playable games").font(.caption).foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    Toggle(isOn: $gameFly) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("GameFly")
+                            Text("Show rent and buy options on game pages").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    if gameFly {
+                        Toggle(isOn: $budgetPlan) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Budget Playable only")
+                                Text("Only show games the Budget plan can rent").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.top, 8)
                     }
                 }
                 .tint(Theme.blue)
@@ -173,26 +240,10 @@ private struct TopBar: View {
     let account: () -> Void
 
     var body: some View {
-        // One row: the format pill (where it applies), the logo (tap for the home page) and the account button.
-        ZStack {
-            Button(action: home) {
-                Image("DekuLogo").resizable().scaledToFit().frame(height: 28)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Deku Deals home")
-            HStack {
-                if showsFormat { formatPill }
-                Spacer()
-                Button(action: account) {
-                    Image(systemName: "person.crop.circle").font(.system(size: 26)).foregroundStyle(Theme.blue)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Account")
-            }
+        VStack(spacing: 0) {
+            logoRow
+            if let controls = page.controls { ControlsRow(page: page, controls: controls) }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
         .background(.bar)
         .overlay(alignment: .bottom) {
@@ -202,6 +253,31 @@ private struct TopBar: View {
                 Divider()
             }
         }
+        .animation(.easeInOut(duration: 0.4), value: page.compact)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { page.setTopInset($0) }
+    }
+
+    /// The format pill (where it applies), the logo (tap for the home page) and the account button.
+    private var logoRow: some View {
+        ZStack {
+            Button(action: home) {
+                Image("DekuLogo").resizable().scaledToFit().frame(height: page.compact ? 20 : 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Deku Deals home")
+            HStack {
+                if showsFormat { formatPill }
+                Spacer()
+                Button(action: account) {
+                    Image(systemName: "person.crop.circle").font(.system(size: page.compact ? 20 : 26)).foregroundStyle(Theme.blue)
+                        .frame(width: 44, height: page.compact ? 32 : 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Account")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, page.compact ? 2 : 4)
     }
 
     /// The pill is only where the format does something and nothing else offers it: game pages, and lists without
@@ -228,6 +304,62 @@ private struct TopBar: View {
             .background(Theme.blue, in: Capsule())
         }
         .accessibilityLabel("Format: \(choice.format.title)")
+    }
+}
+
+/// A list's Sort, Filters, Format and layout buttons, under the logo in the same bar. Each opens its sheet.
+private struct ControlsRow: View {
+    @ObservedObject var page: WebPage
+    let controls: ListControls
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if !controls.sorts.isEmpty {
+                pill("Sort: \(controls.sortTitle)", chevron: true, wide: true) { page.panel = .sort }
+            }
+            if !controls.chips.isEmpty || !controls.facets.isEmpty {
+                pill(controls.chips.isEmpty ? "Filters" : "Filters · \(controls.chips.count)", on: !controls.chips.isEmpty) {
+                    page.panel = .filters
+                }
+            }
+            pill(format.title, chevron: true) { page.panel = .format }
+            if let layout = controls.layout, let url = URL(string: layout.href, relativeTo: page.url)?.absoluteURL {
+                Button { page.replace(url) } label: {
+                    Image(systemName: layout.title.lowercased().hasPrefix("list") ? "list.bullet" : "square.grid.2x2")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 40, height: 32)
+                        .overlay(Capsule().stroke(Color.secondary.opacity(0.5)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(layout.title)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    /// The format in the list's address (All when it has none).
+    private var format: Format {
+        let value = page.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
+            .queryItems?.first { $0.name == FormatURL.listParameter }?.value
+        return value.flatMap(Format.init(rawValue:)) ?? .all
+    }
+
+    private func pill(_ title: String, chevron: Bool = false, on: Bool = false, wide: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title).lineLimit(1).truncationMode(.tail)
+                if chevron { Image(systemName: "chevron.down").font(.caption2.weight(.bold)) }
+            }
+            .frame(maxWidth: wide ? .infinity : nil, alignment: .leading)
+            .font(.subheadline)
+            .foregroundStyle(on ? Color.white : Color.primary)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background(on ? Theme.blue : Color.clear, in: Capsule())
+            .overlay(Capsule().stroke(on ? Theme.blue : Color.secondary.opacity(0.5)))
+        }
+        .buttonStyle(.plain)
     }
 }
 

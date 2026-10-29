@@ -19,7 +19,7 @@ final class FormatChoice: ObservableObject {
 final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     static let site = URL(string: "https://www.dekudeals.com/")!
 
-    let web: WKWebView
+    let web: InsetWebView
     let root: URL
     let choice: FormatChoice
     @Published private(set) var progress: Double = 0
@@ -34,7 +34,16 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     @Published var panel: ControlPanel?
     /// True when a list page turned out to have no row of list controls (and so no format button of its own).
     @Published private(set) var rowMissing = false
+    /// True while the page is being scrolled down, so the bars above it can shrink to give it room.
+    /// The list's page and page count, while the page on screen is a list with more than one page.
+    @Published private(set) var paging: (page: Int, pages: Int)?
+    /// The top bar and the tab bar shrink and grow with it (the page selector follows the scroll itself).
+    @Published private(set) var compact = false {
+        didSet { if compact != oldValue { lockedUntil = Date().addingTimeInterval(0.35) } }
+    }
+    private var lockedUntil = Date.distantPast
     private var watchers: [NSKeyValueObservation] = []
+    private var lastOffset: CGFloat = 0
 
     init(root: URL, choice: FormatChoice) {
         self.root = root
@@ -44,12 +53,16 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         AdBlock.apply(to: config.userContentController)
         config.userContentController.addUserScript(SiteChrome.styleScript)
         config.userContentController.addUserScript(SiteChrome.menuScript)
+        config.userContentController.addUserScript(SiteChrome.moreScript)
         config.userContentController.addUserScript(SiteChrome.alsoAvailableScript)
         config.userContentController.addUserScript(SiteChrome.controlsScript)
         config.userContentController.addUserScript(SiteChrome.gameFlyScript)
-        web = WKWebView(frame: .zero, configuration: config)
+        web = InsetWebView(frame: .zero, configuration: config)
+        // The bars' room is kept by hand (see `fitUnderBars`), so pinned rows know exactly where the top bar ends.
+        web.scrollView.contentInsetAdjustmentBehavior = .never
         super.init()
         web.navigationDelegate = self
+        web.onSafeArea = { [weak self] in self?.fitUnderBars() }
         web.uiDelegate = self
         web.configuration.userContentController.add(MenuRelay(page: self), name: "menu")
         web.configuration.userContentController.add(ControlsRelay(page: self), name: "listControls")
@@ -68,7 +81,23 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         watchers.append(web.observe(\.isLoading) { [weak self] web, _ in
             Task { @MainActor in self?.loading = web.isLoading }
         })
+        watchers.append(web.scrollView.observe(\.contentOffset) { [weak self] scroll, _ in
+            let y = scroll.contentOffset.y + scroll.adjustedContentInset.top
+            let end = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
+            Task { @MainActor in self?.scrolled(to: y, end: end, byUser: scroll.isTracking || scroll.isDecelerating) }
+        })
         web.load(URLRequest(url: FormatURL.setting(choice.format, on: root)))
+    }
+
+    /// Shrinks the bars on scrolling down by hand, and restores them on scrolling up, at the top and at the end of the
+    /// page (the bounce past either end isn't scrolling). The bars changing size nudges the page, so changes just
+    /// after one are ignored.
+    private func scrolled(to y: CGFloat, end: CGFloat, byUser: Bool) {
+        let delta = y - lastOffset
+        lastOffset = y
+        if y < 40 || y > end - 40 { if compact { compact = false }; return }
+        guard byUser, Date() > lockedUntil else { return }
+        if delta > 2 { compact = true } else if delta < -2 { compact = false }
     }
 
     /// Shows the page in the chosen format, if it takes one and isn't already in it. The new address replaces the
@@ -99,6 +128,7 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
 
     func setControls(_ controls: ListControls) {
         self.controls = controls
+        if let page = controls.page, let pages = controls.pages, pages > 1, page >= 1 { paging = (page, pages) } else { paging = nil }
         let path = web.url?.path ?? ""
         for facet in controls.facets where facet.form < 0 && !facet.items.isEmpty {
             if facetCache[path + "|" + facet.title] == nil { facetOrder[path, default: []].append(facet.title) }
@@ -121,6 +151,34 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         }
         for facet in controls.facets where !seen.contains(facet.title) { rows.append((facet, nil)) }
         return rows
+    }
+
+    /// The page runs under the top bar, whose bottom edge is `bottom` points from the top of the web view.
+    func setTopInset(_ bottom: CGFloat) {
+        guard abs(topBarBottom - bottom) > 0.5 else { return }
+        topBarBottom = bottom
+        fitUnderBars()
+    }
+
+    private var topBarBottom: CGFloat = 0
+
+    /// The page starts below the top bar (as padding the site's pinned row of controls also sticks under) and ends
+    /// above the tab bar.
+    private func fitUnderBars() {
+        let scroll = web.scrollView
+        scroll.contentInset.bottom = web.safeAreaInsets.bottom
+        scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: topBarBottom, left: 0, bottom: web.safeAreaInsets.bottom, right: 0)
+        web.evaluateJavaScript("document.documentElement.style.setProperty('--deku-top', '\(Int(topBarBottom.rounded()))px')")
+    }
+
+    /// Opens another page of the list on screen.
+    func goToPage(_ number: Int) {
+        guard let url = web.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        var items = parts.queryItems ?? []
+        items.removeAll { $0.name == "page" }
+        items.append(URLQueryItem(name: "page", value: String(number)))
+        parts.queryItems = items
+        if let target = parts.url { web.load(URLRequest(url: target)) }
     }
 
     /// Sets one filter to a value, replacing whatever it was before.
@@ -168,9 +226,12 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .allow }
-        // GameFly links go to the GameFly app; other sites open in Safari.
+        // GameFly links that are tapped go to the GameFly app; GameFly pages loading on their own (in an ad's frame)
+        // are just stopped. Other sites open in Safari.
         if GameFlyLink.isGameFly(url) {
-            await MainActor.run { GameFlyLink.open(url) }
+            if action.navigationType == .linkActivated, action.targetFrame?.isMainFrame != false {
+                await MainActor.run { GameFlyLink.open(url) }
+            }
             return .cancel
         }
         let host = url.host?.lowercased() ?? ""
@@ -202,6 +263,7 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.evaluateJavaScript("window.dekuSendControls && window.dekuSendControls()")
         webView.evaluateJavaScript("!!document.getElementById('deku-controls')") { [weak self] result, _ in
             MainActor.assumeIsolated {
                 let hasRow = (result as? Bool) ?? false
@@ -213,6 +275,10 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         problem = nil
         rowMissing = false
+        compact = false
+        paging = nil
+        controls = nil
+        fitUnderBars()
         // The bar follows a format chosen on the site itself (its own filters and links).
         if let url = webView.url, let shown = FormatURL.format(of: url), shown != choice.format {
             choice.format = shown
@@ -268,4 +334,14 @@ struct WebView: UIViewRepresentable {
     let page: WebPage
     func makeUIView(context: Context) -> WKWebView { page.web }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+/// A web view that says when its safe area changes (the tab bar's room at the bottom).
+final class InsetWebView: WKWebView {
+    var onSafeArea: (() -> Void)?
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        onSafeArea?()
+    }
 }

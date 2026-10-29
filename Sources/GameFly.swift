@@ -53,7 +53,7 @@ enum GameFly {
     }
 
     /// GameFly's offers for `title` on any of `platforms` (names as Deku Deals shows them): rentals first, then
-    /// copies for sale, cheapest first. With `budgetOnly`, a rental shows only when the Budget plan can rent it
+    /// copies for sale, cheapest first. With `budgetOnly`, only games the Budget plan can rent are shown
     /// (GameFly's own "Budget Playable" filter, asked in a second search).
     static func rows(title: String, platforms: [String], budgetOnly: Bool) async throws -> [GameFlyRow] {
         let ids = Set(platforms.compactMap(platformID))
@@ -64,7 +64,7 @@ enum GameFly {
             let playable = try await search(title, filter: "ProductType eq 'Games' and Explore/any(e:e eq 'Budget Playable')")
             budget = Set(try JSONDecoder().decode(Reply.self, from: playable).itemPage.items.map(\.id))
         }
-        return try parse(all, title: title, platformIDs: ids, rentable: budget)
+        return try parse(all, title: title, platformIDs: ids, only: budget)
     }
 
     private static func search(_ title: String, filter: String) async throws -> Data {
@@ -82,21 +82,21 @@ enum GameFly {
         return data
     }
 
-    /// `rentable`: the products the plan can rent (nil: any rental counts).
-    static func parse(_ data: Data, title: String, platformIDs: Set<Int>, rentable: Set<Int>? = nil) throws -> [GameFlyRow] {
+    /// `only`: the products to show (nil: all of them).
+    static func parse(_ data: Data, title: String, platformIDs: Set<Int>, only: Set<Int>? = nil) throws -> [GameFlyRow] {
         let reply = try JSONDecoder().decode(Reply.self, from: data)
         let wanted = normalized(title)
         var rentals: [GameFlyRow] = []
         var sales: [(price: Double, row: GameFlyRow)] = []
         for product in reply.itemPage.items {
             guard let platformId = product.platformId, platformIDs.contains(platformId),
-                  normalized(product.title) == wanted else { continue }
+                  normalized(product.title) == wanted, only?.contains(product.id) ?? true else { continue }
             let platform = platformName(for: platformId)
             let url = "https://www.gamefly.com/game/\(product.uriSafeTitle ?? "game")/\(product.id)"
             for offer in product.offerActions ?? [] {
                 switch offer.offerActionType {
                 case "Rent":
-                    if rentable?.contains(product.id) ?? true, !rentals.contains(where: { $0.platform == platform }) {
+                    if !rentals.contains(where: { $0.platform == platform }) {
                         rentals.append(GameFlyRow(platform: platform, label: "Rent", price: nil, url: url))
                     }
                 case "Purchase":
@@ -134,10 +134,12 @@ enum GameFly {
     }
 }
 
-/// The user's GameFly plan, as set in the account sheet. On the Budget plan (the default) only Budget Playable
-/// rentals are shown.
+/// The GameFly settings in the account sheet: GameFly shown on game pages at all (default on), and, on the Budget
+/// plan (default), only for Budget Playable games.
 enum GameFlyPlan {
+    static let enabledKey = "gamefly.enabled"
     static let budgetKey = "gamefly.budgetPlan"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     static var budget: Bool { UserDefaults.standard.object(forKey: budgetKey) as? Bool ?? true }
 }
 
@@ -148,6 +150,7 @@ final class GameFlyCache {
     private var saved: [String: (date: Date, rows: [GameFlyRow])] = [:]
 
     func rows(title: String, platforms: [String]) async -> [GameFlyRow] {
+        guard GameFlyPlan.enabled else { return [] }
         let budget = GameFlyPlan.budget
         let key = GameFly.normalized(title) + "|" + platforms.sorted().joined(separator: ",") + (budget ? "|budget" : "")
         if let hit = saved[key], Date().timeIntervalSince(hit.date) < 30 * 60 { return hit.rows }
