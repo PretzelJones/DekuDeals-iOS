@@ -110,15 +110,15 @@ struct ContentView: View {
     }
 }
 
-/// The tab bar stays full size, with the page selector above it (in the tab bar's own glass) while the page on
-/// screen is a list of more than one page (iOS 26.1 and later).
+/// The tab bar shrinks while a page scrolls down, with the page selector (in the tab bar's own glass, while the
+/// page on screen is a list of more than one page) moving beside it; iOS brings both back (iOS 26.1 and later).
 private struct PagingTabBar: ViewModifier {
     @ObservedObject var page: WebPage
 
     func body(content: Content) -> some View {
         if #available(iOS 26.1, *) {
             content
-                .tabBarMinimizeBehavior(.never)
+                .tabBarMinimizeBehavior(.onScrollDown)
                 .tabViewBottomAccessory(isEnabled: page.paging != nil) { PageSelector(page: page) }
         } else {
             content
