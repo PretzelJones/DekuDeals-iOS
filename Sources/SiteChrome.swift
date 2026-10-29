@@ -27,6 +27,12 @@ enum SiteChrome {
     /// The "View all >>" link under each home page section title: a blue pill with a chevron.
     static let moreScript = WKUserScript(source: #"""
         (function () {
+          // The Supporter promos ("Support your deal-hunting community", "Go ad-free", ...) are taken out of the page;
+          // the site's styles outrank any hiding rule, and pages load more of them as they go.
+          var promos = '[data-promo-name],[data-promo-slot],.supporter-cta,.supporter-cta-banner,[data-nudge-for],.ad-unit';
+          var sweep = function () { document.querySelectorAll(promos).forEach(function (el) { el.remove(); }); };
+          sweep();
+          new MutationObserver(sweep).observe(document.documentElement, { childList: true, subtree: true });
           var links = document.querySelectorAll('.view-all');
           if (!links.length) return;
           if (!document.getElementById('deku-more-style')) {

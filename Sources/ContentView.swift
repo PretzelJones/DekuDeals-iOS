@@ -60,6 +60,8 @@ struct ContentView: View {
     /// The Browse tab shows its menu until a link in it is opened; tapping Browse again shows the menu.
     @State private var browseMenu = true
     @State private var showingAccount = false
+    /// Where the top bar ends, from the top of the screen: the Browse list starts below it.
+    @State private var topBarBottom: CGFloat = 0
 
     /// Tapping the tab already shown goes back to its first page (Browse: back to its menu).
     private var tabSelection: Binding<SiteTab> {
@@ -74,15 +76,21 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TabView(selection: tabSelection) {
+        // Every opened tab keeps its web view; only the selected one shows. The tab bar and page selector float over
+        // the page in their own glass, and shrink together as it scrolls.
+        ZStack {
             ForEach(SiteTab.allCases) { tab in
-                Tab(tab.title, systemImage: tab.symbol, value: tab) {
-                    if opened.contains(tab) { screen(tab) } else { Color.clear }
+                if opened.contains(tab) {
+                    screen(tab)
+                        .opacity(selection == tab ? 1 : 0)
+                        .allowsHitTesting(selection == tab)
+                        .accessibilityHidden(selection != tab)
                 }
             }
         }
+        .background(Color(.systemBackground))
+        .overlay(alignment: .bottom) { FloatingBars(page: pages.page(selection), selection: tabSelection) }
         .tint(Theme.blue)
-        .modifier(PagingTabBar(page: pages.page(selection)))
         .sheet(isPresented: $showingAccount) { AccountSheet(page: pages.accountPage) }
         // The choice is its own object, so the page follows it directly: picking All / Digital / Physical reloads the
         // page on screen (a list or a game's page) in that format at once.
@@ -96,7 +104,7 @@ struct ContentView: View {
         PageView(page: pages.page(tab))
             .overlay {
                 if tab == .browse && browseMenu {
-                    BrowseMenu(menu: pages.menu) { url in
+                    BrowseMenu(menu: pages.menu, topInset: topBarBottom) { url in
                         pages.page(.browse).open(url)
                         browseMenu = false
                     }
@@ -106,60 +114,121 @@ struct ContentView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 TopBar(choice: pages.choice, page: pages.page(tab), home: { pages.page(.home).goToRoot(); selection = .home },
                        account: { showingAccount = true })
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { topBarBottom = $0 }
             }
     }
 }
 
-/// The tab bar shrinks while a page scrolls down, with the page selector (in the tab bar's own glass, while the
-/// page on screen is a list of more than one page) moving beside it; iOS brings both back (iOS 26.1 and later).
-private struct PagingTabBar: ViewModifier {
+/// The tab bar and, on a list with several pages, the page selector above it, floating over the page in glass. As the
+/// page scrolls down they shrink together: the tab bar to a small circle with the current tab's icon, at the left,
+/// the selector to a small pill with the page number beside it. Scrolling up grows them back. One number
+/// (`barProgress`, 0 to 1) drives both, so they always move in step.
+private struct FloatingBars: View {
     @ObservedObject var page: WebPage
+    @Binding var selection: SiteTab
 
-    func body(content: Content) -> some View {
-        if #available(iOS 26.1, *) {
-            content
-                .tabBarMinimizeBehavior(.onScrollDown)
-                .tabViewBottomAccessory(isEnabled: page.paging != nil) { PageSelector(page: page) }
-        } else {
-            content
-        }
-    }
-}
-
-/// Previous, "Page N of M" (tap to pick a page), next.
-private struct PageSelector: View {
-    @ObservedObject var page: WebPage
+    private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
+    private func ramp(_ t: CGFloat, _ from: CGFloat, _ to: CGFloat) -> CGFloat { min(1, max(0, (t - from) / (to - from))) }
 
     var body: some View {
-        let current = page.paging?.page ?? 1, last = page.paging?.pages ?? 1
-        HStack {
-            Button { page.goToPage(current - 1) } label: {
-                Image(systemName: "chevron.left").frame(width: 44, height: 36).contentShape(Rectangle())
+        let p = page.barProgress
+        GeometryReader { geo in
+            let full = geo.size.width - 32
+            ZStack(alignment: .bottomLeading) {
+                if let paging = page.paging { selector(paging, p: p, full: full) }
+                tabBar(p: p, full: full)
             }
-            .disabled(current <= 1)
-            .accessibilityLabel("Previous page")
-            Spacer()
-            Menu {
-                Picker("Page", selection: Binding(get: { current }, set: { page.goToPage($0) })) {
-                    ForEach(1...max(last, 1), id: \.self) { Text("Page \($0)").tag($0) }
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text("Page \(current) of \(last)").font(.subheadline.weight(.semibold))
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
-                }
-                .foregroundStyle(.primary)
-            }
-            Spacer()
-            Button { page.goToPage(current + 1) } label: {
-                Image(systemName: "chevron.right").frame(width: 44, height: 36).contentShape(Rectangle())
-            }
-            .disabled(current >= last)
-            .accessibilityLabel("Next page")
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .padding(.leading, 16)
+            .padding(.bottom, 4)
+            .animation(page.barSettling ? .smooth(duration: 0.6) : nil, value: p)
         }
-        .font(.body.weight(.semibold))
-        .tint(.primary)
-        .padding(.horizontal, 8)
+        .frame(height: 150)
+    }
+
+    private func tabBar(p: CGFloat, full: CGFloat) -> some View {
+        ZStack {
+            HStack(spacing: 0) {
+                ForEach(SiteTab.allCases) { tab in
+                    Button { selection = tab } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: tab.symbol).font(.system(size: 20))
+                            Text(tab.title).font(.caption2)
+                        }
+                        .foregroundStyle(selection == tab ? Theme.blue : Color.primary)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background { if selection == tab { Capsule().fill(Theme.blue.opacity(0.15)) } }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 6)
+            .frame(width: full)
+            .opacity(1 - ramp(p, 0, 0.35))
+            .allowsHitTesting(p < 0.3)
+
+            Button { page.showBars() } label: {
+                Image(systemName: selection.symbol).font(.system(size: 20)).foregroundStyle(Theme.blue)
+                    .frame(width: 52, height: 52).contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Show tab bar")
+            .opacity(ramp(p, 0.65, 1))
+            .allowsHitTesting(p > 0.7)
+        }
+        .frame(width: lerp(full, 52, p), height: lerp(64, 52, p))
+        .clipShape(Capsule())
+        .modifier(GlassCapsule())
+    }
+
+    private func selector(_ paging: (page: Int, pages: Int), p: CGFloat, full: CGFloat) -> some View {
+        let current = paging.page, last = paging.pages
+        return ZStack {
+            HStack {
+                Button { page.goToPage(current - 1) } label: {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 40).contentShape(Rectangle())
+                }
+                .disabled(current <= 1)
+                .accessibilityLabel("Previous page")
+                Spacer()
+                Menu {
+                    Picker("Page", selection: Binding(get: { current }, set: { page.goToPage($0) })) {
+                        ForEach(1...max(last, 1), id: \.self) { Text("Page \($0)").tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Page \(current) of \(last)").font(.subheadline.weight(.semibold))
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
+                    }
+                    .foregroundStyle(.primary)
+                }
+                Spacer()
+                Button { page.goToPage(current + 1) } label: {
+                    Image(systemName: "chevron.right").frame(width: 44, height: 40).contentShape(Rectangle())
+                }
+                .disabled(current >= last)
+                .accessibilityLabel("Next page")
+            }
+            .font(.body.weight(.semibold))
+            .tint(.primary)
+            .padding(.horizontal, 8)
+        }
+        // Shrunk, it slides down beside the small tab bar circle and fills the rest of the row, controls and all.
+        .frame(width: lerp(full, full - 60, p), height: 52)
+        .clipShape(Capsule())
+        .modifier(GlassCapsule())
+        .offset(x: lerp(0, 60, p), y: lerp(-(64 + 8), 0, p))
+    }
+}
+
+/// A capsule of the system's glass (iOS 26), or blurred material before it.
+private struct GlassCapsule: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular, in: Capsule())
+        } else {
+            content.background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.3)))
+        }
     }
 }
 
@@ -366,6 +435,7 @@ private struct ControlsRow: View {
 /// The Browse tab: the site's Browse links in a set order, then the signed-in user's own lists from the site's menu.
 private struct BrowseMenu: View {
     let menu: SiteMenu?
+    let topInset: CGFloat
     let open: (URL) -> Void
 
     private static let digital = "filter%5Bformat%5D=digital&filter%5Bdiscount%5D=discounted&sort=hottest"
@@ -396,6 +466,8 @@ private struct BrowseMenu: View {
             }
         }
         .listStyle(.insetGrouped)
+        .contentMargins(.top, topInset, for: .scrollContent)
+        .contentMargins(.bottom, 90, for: .scrollContent)
     }
 
     @ViewBuilder

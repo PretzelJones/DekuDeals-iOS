@@ -34,14 +34,14 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     @Published var panel: ControlPanel?
     /// True when a list page turned out to have no row of list controls (and so no format button of its own).
     @Published private(set) var rowMissing = false
-    /// True while the page is being scrolled down, so the bars above it can shrink to give it room.
     /// The list's page and page count, while the page on screen is a list with more than one page.
-    @Published private(set) var paging: (page: Int, pages: Int)?
-    /// The top bar and the tab bar shrink and grow with it (the page selector follows the scroll itself).
-    @Published private(set) var compact = false {
-        didSet { if compact != oldValue { lockedUntil = Date().addingTimeInterval(0.35) } }
-    }
-    private var lockedUntil = Date.distantPast
+    @Published private(set) var paging: (page: Int, pages: Int)? { didSet { fitUnderBars() } }
+    /// How far the bars have shrunk to give the page room: 0 is full size, 1 is small. It follows the scroll.
+    @Published private(set) var barProgress: CGFloat = 0
+    /// True while the bars glide to rest after the scrolling stops (so that change is animated, and the scroll's own aren't).
+    @Published private(set) var barSettling = false
+    var compact: Bool { barProgress > 0.5 }
+    private var settleTask: Task<Void, Never>?
     private var watchers: [NSKeyValueObservation] = []
     private var lastOffset: CGFloat = 0
 
@@ -89,16 +89,35 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         web.load(URLRequest(url: FormatURL.setting(choice.format, on: root)))
     }
 
-    /// Shrinks the bars on scrolling down by hand, and restores them on scrolling up, at the top and at the end of the
-    /// page (the bounce past either end isn't scrolling). The bars changing size nudges the page, so changes just
-    /// after one are ignored.
+    /// Shrinks the bars as the page is scrolled down by hand and grows them as it is scrolled up, as far as the finger
+    /// goes; when the scrolling stops they finish the way it was heading. The top and the end of the page always show
+    /// them in full (the bounce past either end isn't scrolling).
     private func scrolled(to y: CGFloat, end: CGFloat, byUser: Bool) {
         let delta = y - lastOffset
         lastOffset = y
-        if y < 40 || y > end - 40 { if compact { compact = false }; return }
-        guard byUser, Date() > lockedUntil else { return }
-        if delta > 2 { compact = true } else if delta < -2 { compact = false }
+        if y < 40 || y > end - 40 { settle(to: 0); return }
+        // A jump of many points is the page being moved (a new page, the bars changing size), not a finger.
+        guard byUser, delta != 0, abs(delta) < 60 else { return }
+        barSettling = false
+        barProgress = min(1, max(0, barProgress + delta / (delta > 0 ? 90 : 140)))
+        let target: CGFloat = delta > 0 ? 1 : 0
+        settleTask?.cancel()
+        settleTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            self?.settle(to: target)
+        }
     }
+
+    private func settle(to target: CGFloat) {
+        guard barProgress != target else { return }
+        settleTask?.cancel()
+        barSettling = true
+        barProgress = target
+    }
+
+    /// Brings the bars back to full size.
+    func showBars() { settle(to: 0) }
 
     /// Shows the page in the chosen format, if it takes one and isn't already in it. The new address replaces the
     /// current history entry, so the format acts as a filter: swiping back leaves the page instead of stepping
@@ -166,8 +185,10 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     /// above the tab bar.
     private func fitUnderBars() {
         let scroll = web.scrollView
-        scroll.contentInset.bottom = web.safeAreaInsets.bottom
-        scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: topBarBottom, left: 0, bottom: web.safeAreaInsets.bottom, right: 0)
+        // Room for the floating bars: the tab bar, the page selector above it (on a list with pages) and the margins.
+        let bottom = web.safeAreaInsets.bottom + 4 + 64 + 12 + (paging == nil ? 0 : 60)
+        scroll.contentInset.bottom = bottom
+        scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: topBarBottom, left: 0, bottom: bottom, right: 0)
         web.evaluateJavaScript("document.documentElement.style.setProperty('--deku-top', '\(Int(topBarBottom.rounded()))px')")
     }
 
@@ -275,7 +296,9 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         problem = nil
         rowMissing = false
-        compact = false
+        settleTask?.cancel()
+        barSettling = false
+        barProgress = 0
         paging = nil
         controls = nil
         fitUnderBars()
