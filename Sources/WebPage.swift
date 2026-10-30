@@ -44,6 +44,7 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     private var settleTask: Task<Void, Never>?
     private var watchers: [NSKeyValueObservation] = []
     private var lastOffset: CGFloat = 0
+    private var travel: CGFloat = 0
 
     init(root: URL, choice: FormatChoice) {
         self.root = root
@@ -89,24 +90,18 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         web.load(URLRequest(url: FormatURL.setting(choice.format, on: root)))
     }
 
-    /// Shrinks the bars as the page is scrolled down by hand and grows them as it is scrolled up, as far as the finger
-    /// goes; when the scrolling stops they finish the way it was heading. The top and the end of the page always show
-    /// them in full (the bounce past either end isn't scrolling).
+    /// Shrinks the bars when the page is scrolled down by hand a short way and grows them when it is scrolled up, each
+    /// with the same smooth animation the bars use at the ends of the page. The top and the end of the page always
+    /// show them in full (the bounce past either end isn't scrolling).
     private func scrolled(to y: CGFloat, end: CGFloat, byUser: Bool) {
         let delta = y - lastOffset
         lastOffset = y
-        if y < 40 || y > end - 40 { settle(to: 0); return }
+        if y < 40 || y > end - 40 { travel = 0; settle(to: 0); return }
         // A jump of many points is the page being moved (a new page, the bars changing size), not a finger.
         guard byUser, delta != 0, abs(delta) < 60 else { return }
-        barSettling = false
-        barProgress = min(1, max(0, barProgress + delta / (delta > 0 ? 90 : 140)))
-        let target: CGFloat = delta > 0 ? 1 : 0
-        settleTask?.cancel()
-        settleTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(180))
-            guard !Task.isCancelled else { return }
-            self?.settle(to: target)
-        }
+        if (delta > 0) != (travel > 0) { travel = 0 }
+        travel += delta
+        if travel > 24 { settle(to: 1) } else if travel < -24 { settle(to: 0) }
     }
 
     private func settle(to target: CGFloat) {
