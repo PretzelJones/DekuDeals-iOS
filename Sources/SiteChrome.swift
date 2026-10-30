@@ -21,8 +21,65 @@ enum SiteChrome {
           var style = document.createElement('style');
           style.textContent = '\(hideCSS + gridCSS)';
           (document.head || document.documentElement).appendChild(style);
+          // The app shows the new page once the site has built it (or enough of it) and drawn something (and again for a page
+          // restored by going back).
+          var painted = false, built = document.readyState !== 'loading', sent = false;
+          var ready = function () {
+            if (sent || !painted || !built) return;
+            sent = true;
+            requestAnimationFrame(function () {
+              setTimeout(function () { window.webkit.messageHandlers.ready.postMessage(1); }, 50);
+            });
+          };
+          document.addEventListener('DOMContentLoaded', function () {
+            built = true; watch.disconnect(); ready();
+            // The whole page is in: the app drops list controls the page didn't send.
+            setTimeout(function () { window.webkit.messageHandlers.ready.postMessage(2); }, 0);
+          });
+          // Lists and game pages don't wait for the whole page: a list is ready once its first two rows of games are
+          // in with their pictures (or a moment after they arrive), a game's page once its prices are.
+          var cardsSince = 0;
+          var enough = function () {
+            var cards = document.querySelectorAll('.browse-cards .col');
+            if (cards.length >= 5) {
+              if (!cardsSince) { cardsSince = Date.now(); setTimeout(check, 500); }
+              var waiting = 0;
+              for (var i = 0; i < 4; i++) {
+                var img = cards[i].querySelector('img');
+                if (img && !img.complete) { waiting++; img.addEventListener('load', check, { once: true }); }
+              }
+              return waiting === 0 || Date.now() - cardsSince >= 500;
+            }
+            var table = document.querySelector('table.item-price-table');
+            return !!(table && table.nextElementSibling);
+          };
+          var watch = new MutationObserver(function () { check(); });
+          var check = function () {
+            if (built || !enough()) return;
+            built = true;
+            watch.disconnect();
+            ready();
+          };
+          if (!built) watch.observe(document.documentElement, { childList: true, subtree: true });
+          try {
+            new PerformanceObserver(function (list, observer) {
+              if (list.getEntriesByName('first-contentful-paint').length) { observer.disconnect(); painted = true; ready(); }
+            }).observe({ type: 'paint', buffered: true });
+          } catch (e) { painted = true; }
+          // No paint report (or none ever comes): a moment after the page is built.
+          setTimeout(function () { painted = true; ready(); }, 1200);
+          window.addEventListener('pageshow', function (e) { if (e.persisted) window.webkit.messageHandlers.ready.postMessage(1); });
         })();
         """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+
+    /// Removes the promos as the page is built, before they are ever drawn (`moreScript` runs when it is all there).
+    static let promoScript = WKUserScript(source: #"""
+        (function () {
+          var promos = '[data-promo-name],[data-promo-slot],.supporter-cta,.supporter-cta-banner,[data-nudge-for],.ad-unit';
+          var sweep = function () { document.querySelectorAll(promos).forEach(function (el) { el.remove(); }); };
+          new MutationObserver(sweep).observe(document.documentElement, { childList: true, subtree: true });
+        })();
+        """#, injectionTime: .atDocumentStart, forMainFrameOnly: true)
 
     /// The "View all >>" link under each home page section title: a blue pill with a chevron.
     static let moreScript = WKUserScript(source: #"""
@@ -81,6 +138,59 @@ enum SiteChrome {
           window.webkit.messageHandlers.menu.postMessage(JSON.stringify({ sections: sections, top: top }));
         })();
         """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+}
+
+extension SiteChrome {
+    /// Takes PC out of the site: Steam and the stores that sell for it (Green Man Gaming, Humble, Fanatical, ...) in a
+    /// game's price tables, release dates and platform list; games on Steam alone in lists; and the Steam choice in
+    /// the Platform filter. The site gives every PC store the platform "Steam", and lists mark platforms with icons
+    /// only, so Steam's icon is told apart by its shape.
+    static let pcScript = WKUserScript(source: #"""
+        (function () {
+          var steamIcon = 'M124.805 12.5c62';
+          var gone = {};
+          var sweep = function () {
+            // Price tables: the rows labelled Steam, with the notes that belong to them (which can arrive later).
+            document.querySelectorAll('table tr').forEach(function (row) {
+              var link = row.querySelector('[data-out-analytics-id]');
+              var id = link && link.getAttribute('data-out-analytics-id');
+              var label = row.querySelector('td.version .text-muted');
+              var first = row.firstElementChild;
+              if ((label && label.textContent.trim() === 'Steam') ||
+                  (first && !first.querySelector('*') && first.textContent.trim() === 'Steam')) {
+                if (id) gone[id] = true;
+                row.remove();
+              } else if (id && gone[id]) {
+                row.remove();
+              }
+            });
+            // Release dates, "Platforms: ..." and the platform filter.
+            document.querySelectorAll('li').forEach(function (li) {
+              var strong = li.firstElementChild;
+              if (strong && strong.tagName === 'STRONG' && strong.textContent.trim() === 'Steam' && li.parentElement.tagName === 'UL') li.remove();
+            });
+            document.querySelectorAll('li a[href="?platform=all"]').forEach(function (a) {
+              if (/Steam/.test(a.textContent)) a.textContent = a.textContent.replace(/,\s*Steam|Steam,\s*/, '');
+            });
+            document.querySelectorAll('a.search-facet-item').forEach(function (a) {
+              if (/filter(\[|%5B)(platform|store)(\]|%5D)=(steam|[a-z_]+_us)\b/.test(a.getAttribute('href') || '') &&
+                  a.textContent.replace(/\s+/g, ' ').trim().replace(/\s*\d+$/, '') === 'Steam') a.remove();
+            });
+            // Lists: a game whose platform icons are all Steam's.
+            document.querySelectorAll('.browse-cards .col').forEach(function (card) {
+              var icons = card.querySelectorAll('.platform-family-icon');
+              if (!icons.length) return;
+              var pcOnly = Array.prototype.every.call(icons, function (icon) {
+                var path = icon.querySelector('path');
+                return path && (path.getAttribute('d') || '').indexOf(steamIcon) === 0;
+              });
+              if (pcOnly) card.remove();
+            });
+          };
+          sweep();
+          new MutationObserver(sweep).observe(document.documentElement, { childList: true, subtree: true });
+        })();
+        """#, injectionTime: .atDocumentStart, forMainFrameOnly: true)
 }
 
 extension SiteChrome {

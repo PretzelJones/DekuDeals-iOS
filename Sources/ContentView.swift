@@ -104,10 +104,13 @@ struct ContentView: View {
         PageView(page: pages.page(tab))
             .overlay {
                 if tab == .browse && browseMenu {
+                    // The menu stays until the chosen page is showing behind it.
                     BrowseMenu(menu: pages.menu, topInset: topBarBottom) { url in
-                        pages.page(.browse).open(url)
-                        browseMenu = false
+                        pages.page(.browse).open(url) {
+                            withAnimation(.easeOut(duration: 0.25)) { browseMenu = false }
+                        }
                     }
+                    .transition(.opacity)
                 }
             }
             .ignoresSafeArea(.container, edges: [.top, .bottom])
@@ -323,6 +326,7 @@ private struct TopBar: View {
             }
         }
         .animation(.easeInOut(duration: 0.4), value: page.compact)
+        .animation(.easeInOut(duration: 0.25), value: page.controls != nil)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { page.setTopInset($0) }
     }
 

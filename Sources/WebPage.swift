@@ -45,6 +45,17 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     private var watchers: [NSKeyValueObservation] = []
     private var lastOffset: CGFloat = 0
     private var travel: CGFloat = 0
+    private var shownURL: URL?
+    private var opening: (() -> Void)?
+    private var openingCommitted = false
+    private var revealTask: Task<Void, Never>?
+    /// The picture of the old page shown while the next one loads, and whether the next navigation gets one.
+    private var cover: UIView?
+    private var coverNext = false
+    private var waitingForPage = false
+    private var controlsSent = false
+    private var waitingForControls = false
+    private var coveredHadControls = false
 
     init(root: URL, choice: FormatChoice) {
         self.root = root
@@ -53,12 +64,19 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         config.websiteDataStore = .default()
         AdBlock.apply(to: config.userContentController)
         config.userContentController.addUserScript(SiteChrome.styleScript)
+        config.userContentController.addUserScript(SiteChrome.promoScript)
         config.userContentController.addUserScript(SiteChrome.menuScript)
         config.userContentController.addUserScript(SiteChrome.moreScript)
+        config.userContentController.addUserScript(SiteChrome.pcScript)
         config.userContentController.addUserScript(SiteChrome.alsoAvailableScript)
         config.userContentController.addUserScript(SiteChrome.controlsScript)
         config.userContentController.addUserScript(SiteChrome.gameFlyScript)
         web = InsetWebView(frame: .zero, configuration: config)
+        // Until the site paints, show the app's own background instead of white.
+        web.isOpaque = false
+        web.backgroundColor = .systemBackground
+        web.scrollView.backgroundColor = .systemBackground
+        web.underPageBackgroundColor = .systemBackground
         // The bars' room is kept by hand (see `fitUnderBars`), so pinned rows know exactly where the top bar ends.
         web.scrollView.contentInsetAdjustmentBehavior = .never
         super.init()
@@ -66,6 +84,7 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         web.onSafeArea = { [weak self] in self?.fitUnderBars() }
         web.uiDelegate = self
         web.configuration.userContentController.add(MenuRelay(page: self), name: "menu")
+        web.configuration.userContentController.add(ReadyRelay(page: self), name: "ready")
         web.configuration.userContentController.add(ControlsRelay(page: self), name: "listControls")
         web.configuration.userContentController.add(ControlsRelay(page: self), name: "listPanel")
         web.configuration.userContentController.add(GameFlyRelay(web: web), name: "gamefly")
@@ -142,6 +161,7 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
 
     func setControls(_ controls: ListControls) {
         self.controls = controls
+        controlsSent = true
         if let page = controls.page, let pages = controls.pages, pages > 1, page >= 1 { paging = (page, pages) } else { paging = nil }
         let path = web.url?.path ?? ""
         for facet in controls.facets where facet.form < 0 && !facet.items.isEmpty {
@@ -232,7 +252,25 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     }
 
     /// Loads a page on the site in the chosen format.
-    func open(_ url: URL) { web.load(URLRequest(url: FormatURL.setting(choice.format, on: url))) }
+    /// `then` runs once the new page is on screen (or has failed to load, or after a few seconds).
+    func open(_ url: URL, then: (() -> Void)? = nil) {
+        finishOpening()
+        if let then {
+            opening = then
+            openingCommitted = false
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                self?.finishOpening()
+            }
+        }
+        web.load(URLRequest(url: FormatURL.setting(choice.format, on: url)))
+    }
+
+    private func finishOpening() {
+        let done = opening
+        opening = nil
+        done?()
+    }
 
     /// Back to the tab's first page.
     func goToRoot() { web.load(URLRequest(url: FormatURL.setting(choice.format, on: root))) }
@@ -263,6 +301,9 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
             webView.load(URLRequest(url: replacement))
             return .cancel
         }
+        if action.targetFrame?.isMainFrame == true {
+            coverNext = action.navigationType != .backForward && action.navigationType != .reload && url != shownURL
+        }
         return .allow
     }
 
@@ -279,6 +320,8 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        reveal()
+        pageBuilt()
         webView.evaluateJavaScript("window.dekuSendControls && window.dekuSendControls()")
         webView.evaluateJavaScript("!!document.getElementById('deku-controls')") { [weak self] result, _ in
             MainActor.assumeIsolated {
@@ -288,14 +331,70 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         }
     }
 
+    /// While a new page loads, a picture of the old one stays on top, with its bars as they were; once the new page
+    /// has drawn itself (or after a few seconds) the picture fades away, so the change is one cross-fade with no blank
+    /// or half-built page in between. Going back and forward, and reloading, show the page directly.
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        guard coverNext, cover == nil, shownURL != nil else { return }
+        // A still image of the old page, taken now (WebKit's own snapshot call answers only once the web view is
+        // free, which can be after the new page has started drawing).
+        let bounds = webView.bounds
+        let image = UIGraphicsImageRenderer(bounds: bounds).image { _ in
+            webView.drawHierarchy(in: bounds, afterScreenUpdates: false)
+        }
+        let picture = UIImageView(image: image)
+        picture.frame = bounds
+        picture.isUserInteractionEnabled = false
+        webView.addSubview(picture)
+        cover = picture
+        coveredHadControls = controls != nil
+    }
+
+    fileprivate func reveal() {
+        revealTask?.cancel()
+        guard waitingForPage || cover != nil else { return }
+        waitingForPage = false
+        if openingCommitted { finishOpening() }
+        guard let picture = cover else { return }
+        cover = nil
+        // When the top bar's row of list controls changes, the page moves to make room; that happens under the picture.
+        let settle = (controls != nil) != coveredHadControls ? 0.3 : 0
+        UIView.animate(withDuration: 0.25, delay: settle, options: [.curveEaseInOut, .allowUserInteraction]) {
+            picture.alpha = 0
+        } completion: { _ in picture.removeFromSuperview() }
+    }
+
+    /// A page that sent no list controls once it's all in has none. (The old page's stay until then, so the row
+    /// doesn't flicker away and back between two lists.)
+    fileprivate func pageBuilt() {
+        if waitingForControls, !controlsSent { controls = nil; paging = nil }
+        waitingForControls = false
+    }
+
+    private func dropCover() {
+        revealTask?.cancel()
+        cover?.removeFromSuperview()
+        cover = nil
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if opening != nil { openingCommitted = true }
+        shownURL = webView.url
+        waitingForPage = true
+        // The new page shows after a few seconds at most, ready or not.
+        revealTask?.cancel()
+        revealTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.reveal()
+        }
+        controlsSent = false
+        waitingForControls = true
         problem = nil
         rowMissing = false
         settleTask?.cancel()
         barSettling = false
         barProgress = 0
-        paging = nil
-        controls = nil
         fitUnderBars()
         // The bar follows a format chosen on the site itself (its own filters and links).
         if let url = webView.url, let shown = FormatURL.format(of: url), shown != choice.format {
@@ -303,8 +402,8 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         }
     }
 
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { show(error) }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { show(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finishOpening(); dropCover(); show(error) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finishOpening(); dropCover(); show(error) }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
 
@@ -317,6 +416,17 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
 }
 
 /// Passes the menu script's message on without the content controller keeping the page alive.
+/// Tells the page the site's content is in place, so it can be shown.
+private final class ReadyRelay: NSObject, WKScriptMessageHandler {
+    weak var page: WebPage?
+    init(page: WebPage) { self.page = page }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let built = (message.body as? Int) == 2
+        MainActor.assumeIsolated { built ? page?.pageBuilt() : page?.reveal() }
+    }
+}
+
 private final class MenuRelay: NSObject, WKScriptMessageHandler {
     weak var page: WebPage?
     init(page: WebPage) { self.page = page }
