@@ -38,6 +38,11 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     var showsSearchBar = false
     /// Bumped when the Search tab is tapped, to put the cursor in the search field.
     @Published var searchRequest = 0
+    /// Whether the search field has the cursor, and what is typed in it (the recent searches follow it).
+    @Published var searchFocused = false
+    @Published var searchDraft = ""
+    /// Bumped when a recent search is sent to the field to be changed (its text is `searchDraft`).
+    @Published var searchPrefill = 0
     private var settleTask: Task<Void, Never>?
     private var watchers: [NSKeyValueObservation] = []
     private var lastOffset: CGFloat = 0
@@ -298,6 +303,7 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
 
     /// The site's results for a search typed in the app's search bar.
     func search(_ text: String) {
+        SearchHistory.shared.add(text)
         guard var parts = URLComponents(url: URL(string: "/search", relativeTo: Self.site)!.absoluteURL, resolvingAgainstBaseURL: false)
         else { return }
         parts.queryItems = [URLQueryItem(name: "q", value: text)]

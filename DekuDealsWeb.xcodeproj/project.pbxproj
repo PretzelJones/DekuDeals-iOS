@@ -10,6 +10,7 @@
 		1296D7E7E72F601620DCBDAC /* GameFlyLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00E66E5B189864452727031D /* GameFlyLink.swift */; };
 		13CDF76F241FCC1327549D42 /* SiteChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 043028F7E1BCE8CFF4352C66 /* SiteChrome.swift */; };
 		2302A3D97AC1418392D2FC72 /* HeroImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B32638C222074AD8BDF7FF1 /* HeroImages.swift */; };
+		2F9FCD6ADCFF7C1090C1CB48 /* SearchHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C106F23CAAE6F90294AC205 /* SearchHistory.swift */; };
 		39E046A88921B9863C1C34E6 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02BC74B2DB8FA29A436F6F76 /* Theme.swift */; };
 		4F7E088A59924339E9991838 /* WebPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A64B1A9568182AA9B333D49A /* WebPage.swift */; };
 		586F32E0EB3F5C4E9C17B812 /* GameFly.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC6CD4FE11F468B3391DDC6 /* GameFly.swift */; };
@@ -41,6 +42,7 @@
 		5C354DDCCE52A59CF82C55B6 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5EDD3068A1CC95836D958C3A /* DekuDealsWeb.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DekuDealsWeb.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6823E791066B0F629308A702 /* FormatURLTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FormatURLTests.swift; sourceTree = "<group>"; };
+		8C106F23CAAE6F90294AC205 /* SearchHistory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SearchHistory.swift; sourceTree = "<group>"; };
 		98423C5A3D4D3F33C13CE12B /* AdBlock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdBlock.swift; sourceTree = "<group>"; };
 		A64B1A9568182AA9B333D49A /* WebPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebPage.swift; sourceTree = "<group>"; };
 		AACF155D356535CC85E62A0D /* DekuDealsWebTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DekuDealsWebTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -106,6 +108,7 @@
 				0698AB7E5B74608891C201D2 /* ListControlsView.swift */,
 				4B32638C222074AD8BDF7FF1 /* HeroImages.swift */,
 				4EC6CD4FE11F468B3391DDC6 /* GameFly.swift */,
+				8C106F23CAAE6F90294AC205 /* SearchHistory.swift */,
 			);
 			name = Sources;
 			path = Sources;
@@ -231,6 +234,7 @@
 				79FAE22D3CAC223805D7E71C /* ListControlsView.swift in Sources */,
 				2302A3D97AC1418392D2FC72 /* HeroImages.swift in Sources */,
 				586F32E0EB3F5C4E9C17B812 /* GameFly.swift in Sources */,
+				2F9FCD6ADCFF7C1090C1CB48 /* SearchHistory.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

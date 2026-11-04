@@ -116,6 +116,7 @@ struct ContentView: View {
                     .transition(.opacity)
                 }
             }
+            .overlay { SearchHistoryOverlay(page: pages.page(tab), topInset: topBarBottom) }
             .ignoresSafeArea(.container, edges: [.top, .bottom])
             .safeAreaInset(edge: .top, spacing: 0) {
                 TopBar(choice: pages.choice, page: pages.page(tab), home: { pages.page(.home).goToRoot(); selection = .home },
@@ -426,6 +427,11 @@ private struct SearchField: View {
         .animation(.smooth(duration: 0.25), value: searching)
         .onChange(of: page.url, initial: true) { if let q = page.searchQuery { query = q } }
         .onChange(of: page.searchRequest) { searching = true }
+        .onChange(of: searching) { page.searchFocused = searching }
+        .onChange(of: page.searchFocused) { if !page.searchFocused { searching = false } }
+        .onChange(of: query) { page.searchDraft = query }
+        .onChange(of: page.searchPrefill) { query = page.searchDraft }
+        .onDisappear { page.searchFocused = false }
     }
 
     private func search() {
@@ -433,6 +439,51 @@ private struct SearchField: View {
         searching = false
         guard !text.isEmpty else { return }
         page.search(text)
+    }
+}
+
+/// The recent searches, over the page while the search field has the cursor: tap one to search again, the arrow puts it
+/// in the field to change, swipe to remove. They narrow as you type.
+private struct SearchHistoryOverlay: View {
+    @ObservedObject var page: WebPage
+    @ObservedObject private var history = SearchHistory.shared
+    let topInset: CGFloat
+
+    var body: some View {
+        let terms = history.matching(page.searchDraft)
+        if page.showsSearchBar, page.searchFocused, !terms.isEmpty {
+            List {
+                Section {
+                    ForEach(terms, id: \.self) { term in
+                        Button { page.searchFocused = false; page.search(term) } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                                Text(term).foregroundStyle(.primary).lineLimit(1)
+                                Spacer(minLength: 8)
+                                Button { page.searchDraft = term; page.searchPrefill += 1 } label: {
+                                    Image(systemName: "arrow.up.left").foregroundStyle(.secondary).frame(width: 36, height: 36)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Use \(term) in the search field")
+                            }
+                        }
+                        .swipeActions { Button("Delete", role: .destructive) { history.remove(term) } }
+                    }
+                } header: {
+                    HStack {
+                        Text("Recent searches")
+                        Spacer()
+                        Button("Clear") { history.clear() }.textCase(nil)
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color(.systemBackground))
+            .padding(.top, topInset)
+            .background(Color(.systemBackground))
+            .transition(.opacity)
+        }
     }
 }
 
