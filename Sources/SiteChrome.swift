@@ -7,7 +7,7 @@ import WebKit
 enum SiteChrome {
     static let hideCSS = ".nav-area .navbar-1,.nav-area .navbar-15,.nav-area .navbar-2,.ad-unit,[data-nudge-for],"
         + "body > footer,[id^=\"google_ads_iframe\"],ins.adsbygoogle,"
-        + ".search-header > .ml-auto,.search-left{display:none !important}"
+        + ".search-header > .ml-auto,.search-left,.mobile-search-form{display:none !important}"
         // The page starts below the app's top bar, which it runs under (the app sets the height).
         + "html{padding-top:var(--deku-top,0px) !important}"
 

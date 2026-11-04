@@ -40,6 +40,7 @@ final class TabPages: ObservableObject {
     func page(_ tab: SiteTab) -> WebPage {
         if let page = pages[tab] { return page }
         let page = WebPage(root: tab.root, choice: choice)
+        page.showsSearchBar = tab == .search
         page.onMenu = { [weak self] menu in if self?.menu != menu { self?.menu = menu } }
         pages[tab] = page
         return page
@@ -69,6 +70,8 @@ struct ContentView: View {
             get: { selection },
             set: { tab in
                 if tab == .browse && (tab == selection || !opened.contains(.browse)) { browseMenu = true }
+                // The Search tab opens ready to type.
+                if tab == .search { pages.page(.search).searchRequest += 1 }
                 if tab == selection, tab != .browse { pages.page(tab).goToRoot() }
                 opened.insert(tab)
                 selection = tab
@@ -314,6 +317,8 @@ private struct TopBar: View {
     var body: some View {
         VStack(spacing: 0) {
             logoRow
+            // The Search tab's search page and results have the app's search field (not on pages opened from them).
+            if page.showsSearchBar, page.searchQuery != nil, !page.compact { SearchField(page: page) }
             if let controls = page.controls { ControlsRow(page: page, controls: controls) }
         }
         .frame(maxWidth: .infinity)
@@ -377,6 +382,57 @@ private struct TopBar: View {
             .background(Theme.blue, in: Capsule())
         }
         .accessibilityLabel("Format: \(choice.format.title)")
+    }
+}
+
+/// The Search tab's search field, under the logo: it shows what the page on screen searched for, and Search on the
+/// keyboard loads the results. While typing, Cancel beside it puts the keyboard away.
+private struct SearchField: View {
+    @ObservedObject var page: WebPage
+    @FocusState private var searching: Bool
+    @State private var query = ""
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search games, DLC and more", text: $query)
+                    .focused($searching)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .onSubmit(search)
+                if searching, !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear")
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(Color(.tertiarySystemFill), in: Capsule())
+            .contentShape(Capsule())
+            .onTapGesture { searching = true }
+            if searching {
+                Button("Cancel") {
+                    searching = false
+                    query = page.searchQuery ?? ""
+                }
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .animation(.smooth(duration: 0.25), value: searching)
+        .onChange(of: page.url, initial: true) { if let q = page.searchQuery { query = q } }
+        .onChange(of: page.searchRequest) { searching = true }
+    }
+
+    private func search() {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        searching = false
+        guard !text.isEmpty else { return }
+        page.search(text)
     }
 }
 

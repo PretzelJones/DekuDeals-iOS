@@ -34,6 +34,10 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     /// True while the bars glide to rest after the scrolling stops (so that change is animated, and the scroll's own aren't).
     @Published private(set) var barSettling = false
     var compact: Bool { barProgress > 0.5 }
+    /// The Search tab's page, which has the app's own search field in the top bar.
+    var showsSearchBar = false
+    /// Bumped when the Search tab is tapped, to put the cursor in the search field.
+    @Published var searchRequest = 0
     private var settleTask: Task<Void, Never>?
     private var watchers: [NSKeyValueObservation] = []
     private var lastOffset: CGFloat = 0
@@ -290,6 +294,22 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         let done = opening
         opening = nil
         done?()
+    }
+
+    /// The site's results for a search typed in the app's search bar.
+    func search(_ text: String) {
+        guard var parts = URLComponents(url: URL(string: "/search", relativeTo: Self.site)!.absoluteURL, resolvingAgainstBaseURL: false)
+        else { return }
+        parts.queryItems = [URLQueryItem(name: "q", value: text)]
+        if let url = parts.url { open(url) }
+    }
+
+    /// What the page on screen searched for (a results page's `q`), "" on the search page itself, nil elsewhere.
+    var searchQuery: String? {
+        guard let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        if url.path == "/mobile/search" { return "" }
+        guard url.path == "/search" else { return nil }
+        return parts.queryItems?.first { $0.name == "q" }?.value ?? ""
     }
 
     /// Back to the tab's first page.
