@@ -10,10 +10,15 @@ enum Format: String, CaseIterable, Identifiable {
     var queryValue: String? { self == .all ? nil : rawValue }
 }
 
+extension Optional<Format> {
+    /// True for Digital or Physical (a format filter in use).
+    var inUse: Bool { self == .digital || self == .physical }
+}
+
 /// Reads and sets the site's own format parameter. Lists use `filter[format]`; a game's page uses plain
-/// `format` (it filters the prices, all-time lows and chart). The site's lists leave out games on platforms and in
-/// formats the account hasn't chosen (`include[all_platforms]`, `include[all_formats]`); the app's own format choice
-/// decides instead, so the main lists always carry both.
+/// `format` (it filters the prices, all-time lows and chart). The site's lists leave out games in formats the account
+/// hasn't chosen; the app's own format choice decides instead, so the main lists carry `include[all_formats]`. They
+/// keep to the account's platforms (consoles only): `include[all_platforms]` would bring in PC games and PC prices.
 enum FormatURL {
     static let listParameter = "filter[format]"
     static let itemParameter = "format"
@@ -21,19 +26,23 @@ enum FormatURL {
     /// app, it shows every format (the site's Physical filter would hide everything but Switch games).
     private static let listPaths: Set<String> = ["/games", "/wishlist", "/hottest", "/recent-drops"]
 
-    /// Lists that also show other platforms' games (the wishlist is the user's own list and needs no switch).
-    private static let allPlatformsPaths: Set<String> = ["/games", "/hottest", "/recent-drops"]
-    private static let includes = ["include[all_platforms]", "include[all_formats]"]
+    /// Lists that show every format's games (the wishlist is the user's own list and needs no switch).
+    private static let allFormatsPaths: Set<String> = ["/games", "/hottest", "/recent-drops"]
+    private static let allFormats = "include[all_formats]"
+    private static let allPlatforms = "include[all_platforms]"
 
     static func isList(_ url: URL) -> Bool { listPaths.contains(url.path) }
 
-    /// The same list with every platform's and format's games included.
-    private static func includingAllPlatforms(_ url: URL) -> URL {
-        let missing = includes.filter { value(of: $0, in: url) == nil }
-        guard allPlatformsPaths.contains(url.path), !missing.isEmpty,
-              var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
-        let added = missing.map { $0.replacingOccurrences(of: "[", with: "%5B").replacingOccurrences(of: "]", with: "%5D") + "=true" }
-        comps.percentEncodedQuery = (rawItems(of: url) + added).joined(separator: "&")
+    /// The same list with every format's games included and only the account's platforms.
+    private static func includingAllFormats(_ url: URL) -> URL {
+        var items = rawItems(of: url)
+        let before = items
+        items.removeAll { name(of: $0) == allPlatforms }
+        if allFormatsPaths.contains(url.path), value(of: allFormats, in: url) == nil {
+            items.append(allFormats.replacingOccurrences(of: "[", with: "%5B").replacingOccurrences(of: "]", with: "%5D") + "=true")
+        }
+        guard items != before, var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        comps.percentEncodedQuery = items.isEmpty ? nil : items.joined(separator: "&")
         return comps.url ?? url
     }
 
@@ -65,7 +74,7 @@ enum FormatURL {
             items.append(encoded + "=" + value)
         }
         comps.percentEncodedQuery = items.isEmpty ? nil : items.joined(separator: "&")
-        return includingAllPlatforms(comps.url ?? url)
+        return includingAllFormats(comps.url ?? url)
     }
 
     /// For a page that takes a format but has none in its URL while one is chosen: the URL to load instead.
@@ -73,7 +82,7 @@ enum FormatURL {
         guard usesFormat(url) else { return nil }
         var out = url
         if chosen != .all, value(of: parameter(for: url), in: url) == nil { out = setting(chosen, on: out) }
-        out = includingAllPlatforms(out)
+        out = includingAllFormats(out)
         return out == url ? nil : out
     }
 

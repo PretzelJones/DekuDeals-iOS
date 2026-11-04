@@ -353,11 +353,11 @@ private struct TopBar: View {
         .padding(.vertical, page.compact ? 2 : 4)
     }
 
-    /// The pill is only where the format does something and nothing else offers it: game pages, and lists without
-    /// their own row of controls. Home, search and the other pages ignore the format.
+    /// The pill is only on lists without their own row of controls (whose Filters offer the format). A game's page
+    /// takes the format of the page it was opened from; home, search and the other pages ignore it.
     private var showsFormat: Bool {
         guard let url = page.url else { return false }
-        return FormatURL.isItem(url) || (FormatURL.isList(url) && page.rowMissing)
+        return FormatURL.isList(url) && page.rowMissing
     }
 
     /// The current format, as a small button that opens the three choices.
@@ -380,7 +380,7 @@ private struct TopBar: View {
     }
 }
 
-/// A list's Sort, Filters, Format and layout buttons, under the logo in the same bar. Each opens its sheet.
+/// A list's Sort, Filters and layout buttons, under the logo in the same bar. Each opens its sheet.
 private struct ControlsRow: View {
     @ObservedObject var page: WebPage
     let controls: ListControls
@@ -390,12 +390,12 @@ private struct ControlsRow: View {
             if !controls.sorts.isEmpty {
                 pill("Sort: \(controls.sortTitle)", chevron: true, wide: true) { page.panel = .sort }
             }
-            if !controls.chips.isEmpty || !controls.facets.isEmpty {
-                pill(controls.chips.isEmpty ? "Filters" : "Filters · \(controls.chips.count)", on: !controls.chips.isEmpty) {
+            if !controls.chips.isEmpty || !controls.facets.isEmpty || page.url.flatMap(FormatURL.format(of:)) != nil {
+                let count = controls.chips.count + (page.url.flatMap(FormatURL.format(of:)).inUse ? 1 : 0)
+                pill(count == 0 ? "Filters" : "Filters · \(count)", on: count > 0) {
                     page.panel = .filters
                 }
             }
-            pill(format.title, chevron: true) { page.panel = .format }
             if let layout = controls.layout, let url = URL(string: layout.href, relativeTo: page.url)?.absoluteURL {
                 Button { page.replace(url) } label: {
                     Image(systemName: layout.title.lowercased().hasPrefix("list") ? "list.bullet" : "square.grid.2x2")
@@ -409,13 +409,6 @@ private struct ControlsRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
-    }
-
-    /// The format in the list's address (All when it has none).
-    private var format: Format {
-        let value = page.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
-            .queryItems?.first { $0.name == FormatURL.listParameter }?.value
-        return value.flatMap(Format.init(rawValue:)) ?? .all
     }
 
     private func pill(_ title: String, chevron: Bool = false, on: Bool = false, wide: Bool = false, action: @escaping () -> Void) -> some View {

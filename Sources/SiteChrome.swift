@@ -176,6 +176,21 @@ extension SiteChrome {
               if (/filter(\[|%5B)(platform|store)(\]|%5D)=(steam|[a-z_]+_us)\b/.test(a.getAttribute('href') || '') &&
                   a.textContent.replace(/\s+/g, ' ').trim().replace(/\s*\d+$/, '') === 'Steam') a.remove();
             });
+            // A PC-only game's page: its price history and all-time low are Steam's.
+            var history = document.getElementById('price_history_data');
+            if (history && !history.dataset.dekuChecked && history.nextSibling) {
+              history.dataset.dekuChecked = '1';
+              try {
+                var headers = JSON.parse(history.textContent).headers || [];
+                var pc = /^(Steam|Green Man Gaming|GOG|Epic Games|Humble|Fanatical)\b|\((Steam|PC)\b/;
+                if (headers.length && headers.every(function (h) { return pc.test(h); })) document.documentElement.classList.add('deku-pc-only');
+              } catch (e) { delete history.dataset.dekuChecked; }
+            }
+            if (document.documentElement.classList.contains('deku-pc-only')) {
+              document.querySelectorAll('h3').forEach(function (h) {
+                if (/^\s*Price history/i.test(h.textContent) && h.parentElement) h.parentElement.style.display = 'none';
+              });
+            }
             // Lists: a game whose platform icons are all Steam's.
             document.querySelectorAll('.browse-cards .col').forEach(function (card) {
               var icons = card.querySelectorAll('.platform-family-icon');
@@ -207,6 +222,10 @@ extension SiteChrome {
               var heading = el.tagName === 'DIV' ? el.querySelector('h1, h2, h3, h4, h5, h6') : null;
               if (heading) hiding = /^\\s*Also available at/i.test(heading.textContent);
               if (hiding) el.style.display = 'none';
+            });
+            // The heading on its own too, wherever the page puts it.
+            document.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach(function (h) {
+              if (/^\\s*Also available at/i.test(h.textContent)) (h.parentElement.tagName === 'DIV' ? h.parentElement : h).style.display = 'none';
             });
           }
           hide();
@@ -279,6 +298,17 @@ extension SiteChrome {
               var c = change(a);
               return { title: clean(a.textContent), href: a.href, key: c && c.key, value: c && c.value };
             });
+            // Type keeps to software: no hardware, gift cards or amiibo, and Game + DLC (the site's bundles) is always
+            // offered.
+            if (items.some(function (i) { return i.key === 'filter[type]'; })) {
+              items = items.filter(function (i) { return !(i.key === 'filter[type]' && /^(hardware|amiibo|gift)/i.test(i.value || '')); });
+              if (!items.some(function (i) { return i.key === 'filter[type]' && i.value === 'bundle'; })) {
+                var bundle = new URL(location.href);
+                bundle.searchParams.set('filter[type]', 'bundle');
+                bundle.searchParams.delete('page');
+                items.push({ title: 'Game + DLC', href: bundle.href, key: 'filter[type]', value: 'bundle' });
+              }
+            }
             var form = card.querySelector('form'), fields = [], index = -1;
             if (form) {
               index = forms.push(form) - 1;

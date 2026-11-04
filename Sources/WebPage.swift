@@ -1,17 +1,10 @@
 import SwiftUI
 import WebKit
 
-/// The All / Digital / Physical choice, shared by every tab and remembered between launches.
+/// The All / Digital / Physical choice, shared by every tab. It starts at All on every launch.
 @MainActor
 final class FormatChoice: ObservableObject {
-    private static let key = "format"
-    @Published var format: Format {
-        didSet { UserDefaults.standard.set(format.rawValue, forKey: Self.key) }
-    }
-
-    init() {
-        format = UserDefaults.standard.string(forKey: Self.key).flatMap(Format.init(rawValue:)) ?? .physical
-    }
+    @Published var format: Format = .all
 }
 
 /// One tab's web view on dekudeals.com, and what the bar shows for it: loading progress, errors.
@@ -45,6 +38,7 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     private var watchers: [NSKeyValueObservation] = []
     private var lastOffset: CGFloat = 0
     private var travel: CGFloat = 0
+    private var pendingTarget: CGFloat?
     private var shownURL: URL?
     private var opening: (() -> Void)?
     private var openingCommitted = false
@@ -109,23 +103,34 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         web.load(URLRequest(url: FormatURL.setting(choice.format, on: root)))
     }
 
-    /// Shrinks the bars when the page is scrolled down by hand a short way and grows them when it is scrolled up, each
-    /// with the same smooth animation the bars use at the ends of the page. The top and the end of the page always
-    /// show them in full (the bounce past either end isn't scrolling).
+    /// Shrinks the bars when the page is scrolled down by hand a short way and grows them when it is scrolled up, after a
+    /// short pause, each with the same smooth animation the bars use at the ends of the page. The top and the end of the
+    /// page always show them in full (the bounce past either end isn't scrolling).
     private func scrolled(to y: CGFloat, end: CGFloat, byUser: Bool) {
         let delta = y - lastOffset
         lastOffset = y
         if y < 40 || y > end - 40 { travel = 0; settle(to: 0); return }
         // A jump of many points is the page being moved (a new page, the bars changing size), not a finger.
         guard byUser, delta != 0, abs(delta) < 60 else { return }
-        if (delta > 0) != (travel > 0) { travel = 0 }
+        if (delta > 0) != (travel > 0) { travel = 0; pendingTarget = nil; settleTask?.cancel() }
         travel += delta
-        if travel > 24 { settle(to: 1) } else if travel < -24 { settle(to: 0) }
+        let target: CGFloat? = travel > 40 ? 1 : travel < -40 ? 0 : nil
+        // The bars wait a moment before they move: a scroll that turns back in the meantime leaves them as they are.
+        guard let target, target != barProgress, target != pendingTarget else { return }
+        pendingTarget = target
+        settleTask?.cancel()
+        settleTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, let self else { return }
+            self.pendingTarget = nil
+            self.settle(to: target)
+        }
     }
 
     private func settle(to target: CGFloat) {
-        guard barProgress != target else { return }
         settleTask?.cancel()
+        pendingTarget = nil
+        guard barProgress != target else { return }
         barSettling = true
         barProgress = target
     }
@@ -137,7 +142,8 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     /// current history entry, so the format acts as a filter: swiping back leaves the page instead of stepping
     /// through the formats that were tried.
     func apply(_ format: Format) {
-        guard let url = web.url, let shown = FormatURL.format(of: url), shown != format else { return }
+        if let cleared { self.cleared = nil; replace(cleared); return }
+        guard let url = web.url, FormatURL.isList(url), let shown = FormatURL.format(of: url), shown != format else { return }
         replace(FormatURL.setting(format, on: url))
     }
 
@@ -184,6 +190,15 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
             }
         }
         for facet in controls.facets where !seen.contains(facet.title) { rows.append((facet, nil)) }
+        // After Platform (and the sheet's Format): Genre, Critic score, then Price.
+        var anchor = rows.firstIndex { $0.0.title == "Platform" } ?? -1
+        for title in ["Genre", "Critic score", "Price"] {
+            guard let index = rows.firstIndex(where: { $0.0.title == title }) else { continue }
+            let row = rows.remove(at: index)
+            if index < anchor { anchor -= 1 }
+            anchor += 1
+            rows.insert(row, at: anchor)
+        }
         return rows
     }
 
@@ -243,8 +258,13 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     func clearFilters() {
         guard let url = web.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
         parts.queryItems = nil
-        if let bare = parts.url { replace(FormatURL.setting(choice.format, on: bare)) }
+        guard let bare = parts.url else { return }
+        // A format in use goes back to All with the rest; the change of format then loads the bare list.
+        if choice.format != .all { cleared = bare; choice.format = .all } else { replace(bare) }
     }
+
+    /// The bare list to load once the format, cleared with the other filters, goes back to All.
+    private var cleared: URL?
 
     @objc private func pulled(_ control: UIRefreshControl) {
         web.reload()
@@ -295,9 +315,11 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
             await UIApplication.shared.open(url)
             return .cancel
         }
-        // A list or game page with no format of its own gets the chosen one.
+        // A list with no format of its own gets the chosen one; a game's page gets the format of the page it was
+        // opened from (All from a page without one).
+        let inherited = FormatURL.isItem(url) ? shownURL.flatMap(FormatURL.format(of:)) ?? .all : choice.format
         if action.targetFrame?.isMainFrame == true, action.request.httpMethod == "GET", onSite,
-           let replacement = FormatURL.redirect(url, chosen: choice.format) {
+           let replacement = FormatURL.redirect(url, chosen: inherited) {
             webView.load(URLRequest(url: replacement))
             return .cancel
         }
@@ -393,11 +415,13 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         problem = nil
         rowMissing = false
         settleTask?.cancel()
+        pendingTarget = nil
         barSettling = false
         barProgress = 0
         fitUnderBars()
-        // The bar follows a format chosen on the site itself (its own filters and links).
-        if let url = webView.url, let shown = FormatURL.format(of: url), shown != choice.format {
+        // The choice follows a format chosen on a list by the site itself (its own filters and links). A game's page
+        // keeps the format it was opened with and leaves the choice alone.
+        if let url = webView.url, FormatURL.isList(url), let shown = FormatURL.format(of: url), shown != choice.format {
             choice.format = shown
         }
     }

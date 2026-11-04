@@ -54,19 +54,38 @@ struct FormatSheet: View {
     }
 }
 
-/// The filters on a list page: the ones in use (tap to remove), then each group of choices. The sheet stays open
-/// while filters change, until it is swiped away or Done is tapped.
+/// The filters on a list page: the ones in use (tap to remove), then each group of choices, with the app's
+/// All / Digital / Physical choice under Platform. A group the site offers both as choices and as typed values (price,
+/// rating) is one row. The sheet stays open while filters change, until it is swiped away or Done is tapped.
 struct FiltersSheet: View {
     @ObservedObject var page: WebPage
+    @ObservedObject private var choice: FormatChoice
     @Environment(\.dismiss) private var dismiss
     @State private var path: [String] = []
+
+    init(page: WebPage) {
+        self.page = page
+        _choice = ObservedObject(wrappedValue: page.choice)
+    }
+
+    private static let formatRow = "app.format"
 
     var body: some View {
         NavigationStack(path: $path) {
             Form {
                 let controls = page.controls
-                if let chips = controls?.chips, !chips.isEmpty {
+                let chips = controls?.chips ?? []
+                if !chips.isEmpty || format.inUse {
                     Section("In use") {
+                        if let chosen = format, chosen != .all {
+                            Button { choice.format = .all } label: {
+                                HStack {
+                                    Text("Format: \(chosen.title)").foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                         ForEach(chips) { chip in
                             Button { page.go(chip.href) } label: {
                                 HStack {
@@ -80,7 +99,10 @@ struct FiltersSheet: View {
                     }
                 }
                 Section("Filters") {
-                    ForEach(page.facetRows, id: \.facet.title) { row in
+                    let rows = page.facetRows
+                    let formatAt = format == nil ? -1 : (rows.firstIndex { $0.facet.title == "Platform" }).map { $0 + 1 } ?? 0
+                    ForEach(Array(rows.enumerated()), id: \.element.facet.title) { index, row in
+                        if index == formatAt { formatLink }
                         NavigationLink(value: row.facet.title) {
                             HStack {
                                 Text(row.facet.title)
@@ -89,7 +111,8 @@ struct FiltersSheet: View {
                             }
                         }
                     }
-                    ForEach((controls?.facets ?? []).filter { $0.form >= 0 }) { facet in
+                    if formatAt == rows.count { formatLink }
+                    ForEach(fieldFacets.filter { facet in !rows.contains { $0.facet.title == facet.title } }) { facet in
                         NavigationLink(facet.title, value: facet.title)
                     }
                 }
@@ -97,11 +120,49 @@ struct FiltersSheet: View {
             .navigationTitle("Filters")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .navigationDestination(for: String.self) { title in
-                if let facet = page.controls?.facets.first(where: { $0.title == title && $0.form >= 0 }) {
-                    FieldFacet(page: page, facet: facet) { path = [] }
-                } else if let row = page.facetRows.first(where: { $0.facet.title == title }) {
-                    List {
+            .navigationDestination(for: String.self) { title in destination(title) }
+            .overlay(alignment: .top) {
+                if page.loading { ProgressView().progressViewStyle(.linear).tint(Theme.blue) }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    /// The facets with typed values.
+    private var fieldFacets: [ListControls.Facet] { (page.controls?.facets ?? []).filter { $0.form >= 0 } }
+
+    /// The format in the list's address (All when it has none); nil on pages that don't take one.
+    private var format: Format? { page.url.flatMap(FormatURL.format(of:)) }
+
+    private var formatLink: some View {
+        NavigationLink(value: Self.formatRow) {
+            HStack {
+                Text("Format")
+                Spacer()
+                if let chosen = format, chosen != .all { Text(chosen.title).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    @ViewBuilder private func destination(_ title: String) -> some View {
+        let row = page.facetRows.first { $0.facet.title == title }
+        let fields = fieldFacets.first { $0.title == title }
+        if title == Self.formatRow {
+            List([Format.digital, .physical]) { option in
+                Button { choice.format = option; path = [] } label: {
+                    HStack {
+                        Text(option.title).foregroundStyle(.primary)
+                        Spacer()
+                        if format == option { Image(systemName: "checkmark").foregroundStyle(Theme.blue) }
+                    }
+                }
+            }
+            .navigationTitle("Format")
+            .navigationBarTitleDisplayMode(.inline)
+        } else if row != nil || fields != nil {
+            Form {
+                if let row {
+                    Section {
                         if let current = row.current {
                             Button { page.go(current.href); path = [] } label: { Text("Any").foregroundStyle(.primary) }
                         }
@@ -118,27 +179,27 @@ struct FiltersSheet: View {
                             }
                         }
                     }
-                    .navigationTitle(row.facet.title)
-                    .navigationBarTitleDisplayMode(.inline)
+                }
+                if let fields {
+                    FieldRows(page: page, facet: fields, header: row == nil ? nil : "Custom") { path = [] }
                 }
             }
-            .overlay(alignment: .top) {
-                if page.loading { ProgressView().progressViewStyle(.linear).tint(Theme.blue) }
-            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .presentationDetents([.medium, .large])
     }
 }
 
-/// A facet with typed values (price range, minimum rating).
-private struct FieldFacet: View {
+/// A facet's typed values (price range, minimum rating) and its Apply button, as a section of a form.
+private struct FieldRows: View {
     @ObservedObject var page: WebPage
     let facet: ListControls.Facet
+    let header: String?
     let applied: () -> Void
     @State private var values: [String: String] = [:]
 
     var body: some View {
-        Form {
+        Section {
             ForEach(facet.fields, id: \.name) { field in
                 TextField(field.placeholder.isEmpty ? facet.title : field.placeholder, text: Binding(
                     get: { values[field.name] ?? "" }, set: { values[field.name] = $0 }))
@@ -146,8 +207,8 @@ private struct FieldFacet: View {
             }
             Button("Apply") { page.applyForm(facet.form, values: values); applied() }
                 .disabled(values.values.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+        } header: {
+            if let header { Text(header) }
         }
-        .navigationTitle(facet.title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
