@@ -10,6 +10,8 @@ enum SiteChrome {
         + ".search-header > .ml-auto,.search-left,.mobile-search-form{display:none !important}"
         // The page starts below the app's top bar, which it runs under (the app sets the height).
         + "html{padding-top:var(--deku-top,0px) !important}"
+        // The site's pop-ups (editing a wishlist entry, ...) fit between the app's top bar and its bottom bars.
+        + ".modal{top:var(--deku-top,0px) !important;bottom:var(--deku-bottom,0px) !important;height:auto !important}"
 
     /// Physical lists give each grid card a box photo in a wide frame; a tall frame lets the photo fill it, with no card behind it.
     static let gridCSS = ".browse-cards.view-grid .img-wrapper{aspect-ratio:7/10 !important;background:none !important;"
@@ -264,6 +266,14 @@ extension SiteChrome {
           var sorts = all(header, '.search_sort a.dropdown-item').map(function (a) {
             return { title: rename(clean(a.textContent)), href: a.href, active: a.classList.contains('active') };
           });
+          // Remembered for this list's pages that come without them (see dekuMerge).
+          if (sorts.length) {
+            try {
+              sessionStorage.setItem('deku-sorts:' + location.pathname, JSON.stringify(sorts.map(function (o) {
+                return { title: o.title, value: new URL(o.href).searchParams.get('sort'), active: o.active };
+              }).filter(function (o) { return o.value; })));
+            } catch (e) {}
+          }
           var sortButton = document.getElementById('sort-dropdown');
           var sortTitle = rename(clean(sortButton && sortButton.textContent).replace(/^Sort by:\s*/i, ''));
 
@@ -275,11 +285,25 @@ extension SiteChrome {
             views.push({ title: title, href: a.href, active: !!(a.parentElement && a.parentElement.classList.contains('active')) });
           });
 
+          // Every list page with controls takes the app's format, whether or not the site draws its own Format filter
+          // there (Recommended for you, ...). Search is the exception (the app keeps it to every format).
+          var takesFormat = !/^\/search/.test(location.pathname);
+          // A store's own sales (eShop Sales, PlayStation Store and Xbox deals, from the home page or the Browse menu): the
+          // store is set, so the app leaves out the Store filter (unless several stores are chosen). So does any page whose
+          // Store filter offers just one store.
+          var here = new URLSearchParams(location.search);
+          var storeCard = all(document, '.search-left .search-facet.card').filter(function (card) {
+            var head = card.querySelector('.card-header');
+            return head && clean(head.textContent) === 'Store';
+          })[0];
+          var storeSale = /^\/(eshop-sales|ps-deals|xbox-deals)(\/|$)/.test(location.pathname) ||
+            (/^(eshop|playstation_us|microsoft_us)$/.test(here.get('filter[store]') || '') && here.get('filter[discount]') === 'discounted') ||
+            (!!storeCard && storeCard.querySelectorAll('a.search-facet-item').length <= 1);
           var chips = all(document, '.search-left a.search-left-item').map(function (a) {
             var strong = a.querySelector('strong');
             var label = clean(strong && strong.textContent);
             var value = clean(clean(a.textContent).slice(label.length).replace(/^\s*:/, ''));
-            return { label: label, value: value, href: a.href };
+            return { label: rename(label), value: value, href: a.href };
           }).filter(function (c) { return c.label && c.label !== 'Format'; });
 
           // The one setting a facet link changes, so a choice can be rebuilt on whatever the address is by then.
@@ -309,6 +333,8 @@ extension SiteChrome {
                 items.push({ title: 'Game + DLC', href: bundle.href, key: 'filter[type]', value: 'bundle' });
               }
             }
+            // The app keeps to the account's consoles, so the site's "Other platforms" switch has no place.
+            items = items.filter(function (i) { return i.key !== 'include[all_platforms]'; });
             var form = card.querySelector('form'), fields = [], index = -1;
             if (form) {
               index = forms.push(form) - 1;
@@ -318,7 +344,7 @@ extension SiteChrome {
               });
             }
             return { title: rename(clean(head && head.textContent)), items: items, fields: fields, form: index };
-          }).filter(function (f) { return f.title && f.title !== 'Format' && f.title !== 'Store' && (f.items.length || f.fields.length); });
+          }).filter(function (f) { return f.title && f.title !== 'Format' && (f.items.length || f.fields.length); });
 
           // A field facet's form, with the typed values, as the site would send it (keeping the other filters).
           window.dekuApplyForm = function (index, values) {
@@ -357,12 +383,174 @@ extension SiteChrome {
             document.querySelectorAll('.pagination_controls').forEach(function (el) { el.style.display = 'none'; });
           }
 
+          // Several platforms or stores at once (the site's filter takes one): the app passes the other combinations (each
+          // a set of filter values), and the same page of each of their lists is brought in and merged with this one. Sorts
+          // the cards show (name, price, discount) are merged in order; the others take each list's games in turn, best
+          // first. A game in more than one of the lists shows once.
+          window.dekuMerge = function (variants) {
+            var holder = function (root) { return root.querySelector('.browse-cards .row') || root.querySelector('.browse-cards'); };
+            var list = holder(document);
+            var tag = JSON.stringify(variants);
+            // The stores chosen besides this page's own, for the games opened from it (see storeFocusScript).
+            window.dekuMergeStores = variants.map(function (v) { return v['filter[store]']; }).filter(function (v, i, a) {
+              return v && a.indexOf(v) === i;
+            });
+            // A page past the end of this platform's list has no list at all (just "No items matched"): the other
+            // platforms' lists fill it.
+            var mark = list || document.documentElement;
+            if (mark.dataset.dekuMerged === tag) return;
+            mark.dataset.dekuMerged = tag;
+            var cardsOf = function (root) { var l = holder(root); return l ? Array.prototype.slice.call(l.children) : []; };
+            var active = sorts.filter(function (s) { return s.active; })[0];
+            var sort = new URL(location.href).searchParams.get('sort') || (active ? new URL(active.href).searchParams.get('sort') : '');
+            var money = function (el) {
+              if (!el) return null;
+              if (/^\s*free\s*$/i.test(el.textContent)) return 0;
+              var m = /\$([\d,]+(?:\.\d+)?)/.exec(el.textContent);
+              return m ? parseFloat(m[1].replace(/,/g, '')) : null;
+            };
+            var key = {
+              name: function (c) { var h = c.querySelector('h6'); return h ? clean(h.textContent).toLowerCase() : null; },
+              price: function (c) { return money(c.querySelector('strong')); },
+              discount: function (c) { var b = c.querySelector('.badge-danger'); var m = b && /(\d+)\s*%/.exec(b.textContent); return m ? +m[1] : null; },
+              discount_amount: function (c) {
+                var was = money(c.querySelector('s')), now = money(c.querySelector('strong'));
+                return was !== null && now !== null ? was - now : null;
+              }
+            }[sort];
+            var mine = cardsOf(document);
+            // The last page number in a page's page links (0 when it has none).
+            var pagesIn = function (root) {
+              var pages = 0;
+              root.querySelectorAll('.pagination_controls .page-link').forEach(function (a) {
+                var n = parseInt(clean(a.textContent), 10);
+                if (n > pages) pages = n;
+              });
+              return pages;
+            };
+            // A list asked for in the background gets only a "next" link, with no count of pages (and the site can't be
+            // framed), so the last page is found by trying page numbers: doubling until a page is empty, then halving
+            // the gap. Once per list, remembered for its other pages.
+            var countPages = function (href) {
+              var base = new URL(href);
+              base.searchParams.delete('page');
+              var remembered = 'deku-pages:' + base.href;
+              try { var known = parseInt(sessionStorage.getItem(remembered), 10); if (known) return Promise.resolve(known); } catch (e) {}
+              var has = function (n) {
+                var u = new URL(base.href);
+                u.searchParams.set('page', String(n));
+                return fetch(u.href, { credentials: 'include' }).then(function (r) { return r.text(); }).then(function (html) {
+                  return cardsOf(new DOMParser().parseFromString(html, 'text/html')).length > 0;
+                });
+              };
+              var grow = function (lo, n) { return has(n).then(function (ok) { return ok ? grow(n, n * 2) : narrow(lo, n); }); };
+              var narrow = function (lo, hi) {
+                if (hi - lo <= 1) return Promise.resolve(lo);
+                var mid = Math.floor((lo + hi) / 2);
+                return has(mid).then(function (ok) { return ok ? narrow(mid, hi) : narrow(lo, mid); });
+              };
+              return grow(1, 2).then(function (n) {
+                try { sessionStorage.setItem(remembered, String(n)); } catch (e) {}
+                return n;
+              }).catch(function () { return 0; });
+            };
+            Promise.all(variants.map(function (variant) {
+              var u = new URL(location.href);
+              Object.keys(variant).forEach(function (k) { u.searchParams.set(k, variant[k]); });
+              return fetch(u.href, { credentials: 'include' }).then(function (r) { return r.text(); }).then(function (html) {
+                var doc = new DOMParser().parseFromString(html, 'text/html');
+                var next = !!doc.querySelector('.pagination_controls a.page-link[href*="page="]');
+                return { cards: cardsOf(doc), pages: pagesIn(doc), next: next, url: u.href, doc: doc };
+              }).catch(function () { return { cards: [], pages: 0, next: false }; });
+            })).then(function (results) {
+              var lists = [mine].concat(results.map(function (r) { return r.cards; }));
+              var merged = [];
+              if (key) {
+                // Which way the sort runs, from the lists themselves.
+                var up = null;
+                lists.forEach(function (l) {
+                  if (up !== null || l.length < 2) return;
+                  var a = key(l[0]), b = key(l[l.length - 1]);
+                  if (a !== null && b !== null && a !== b) up = a < b;
+                });
+                if (up === null) up = sort === 'name' || sort === 'price';
+                var entries = [];
+                lists.forEach(function (l, li) { l.forEach(function (c, i) { entries.push({ c: c, k: key(c), li: li, i: i }); }); });
+                entries.sort(function (x, y) {
+                  if (x.k === null || y.k === null) return x.k === y.k ? x.i - y.i || x.li - y.li : x.k === null ? 1 : -1;
+                  if (x.k !== y.k) return (x.k < y.k) === up ? -1 : 1;
+                  return x.i - y.i || x.li - y.li;
+                });
+                merged = entries.map(function (e) { return e.c; });
+              } else {
+                var longest = Math.max.apply(null, lists.map(function (l) { return l.length; }));
+                for (var i = 0; i < longest; i++) lists.forEach(function (l) { if (l[i]) merged.push(l[i]); });
+              }
+              var shown = {};
+              merged = merged.filter(function (c) {
+                var a = c.querySelector("a[href*='/items/']");
+                var id = a ? new URL(a.getAttribute('href'), location.href).pathname : null;
+                if (!id) return true;
+                if (shown[id]) return false;
+                return (shown[id] = true);
+              });
+              if (!list) {
+                var source = results.filter(function (r) { return r.cards.length; })[0];
+                if (!source) return;
+                // The other list's frame, emptied, where the site's "No items matched" message is.
+                var frame = document.importNode(source.doc.querySelector('.browse-cards'), true);
+                list = holder(frame);
+                while (list.firstChild) list.removeChild(list.firstChild);
+                var empty = all(document, 'body *').filter(function (el) {
+                  return !el.children.length && /^\s*No items matched/i.test(el.textContent);
+                })[0];
+                var anchor = empty || document.getElementById('deku-controls');
+                if (!anchor) return;
+                anchor.insertAdjacentElement('afterend', frame);
+                if (empty) empty.style.display = 'none';
+                list.dataset.dekuMerged = tag;
+                // The site leaves out its sort menu too (and so does every list asked for in the background): the one
+                // remembered from this list's other pages, set on this page's address.
+                if (!sorts.length) {
+                  try {
+                    var saved = JSON.parse(sessionStorage.getItem('deku-sorts:' + location.pathname) || '[]');
+                    var chosen = new URL(location.href).searchParams.get('sort');
+                    sorts = saved.map(function (o) {
+                      var u = new URL(location.href);
+                      u.searchParams.set('sort', o.value);
+                      u.searchParams.delete('page');
+                      return { title: o.title, href: u.href, active: chosen ? o.value === chosen : !!o.active };
+                    });
+                    var on = sorts.filter(function (o) { return o.active; })[0];
+                    if (on) sortTitle = on.title;
+                  } catch (e) {}
+                }
+              }
+              while (list.firstChild) list.removeChild(list.firstChild);
+              merged.forEach(function (c) { list.appendChild(document.importNode(c, true)); });
+              results.forEach(function (r) { if (r.pages > last) last = r.pages; });
+              if (!current) current = parseInt(new URL(location.href).searchParams.get('page'), 10) || 1;
+              if (last < current) last = current;
+              // Until the counts are in, a list with more to come allows at least the next page.
+              results.forEach(function (r) { if (r.next && last <= current) last = current + 1; });
+              window.dekuSendControls();
+              Promise.all(results.filter(function (r) { return !r.pages && r.next; }).map(function (r) { return countPages(r.url); }))
+                .then(function (counts) {
+                  var before = last;
+                  counts.forEach(function (n) { if (n > last) last = n; });
+                  if (last !== before) window.dekuSendControls();
+                });
+            });
+          };
+
           // Sent again whenever the app asks: a page restored by going back doesn't run this script a second time.
           window.dekuSendControls = function () {
-            handlers.listControls.postMessage(JSON.stringify({ sortTitle: sortTitle, sorts: sorts, chips: chips, facets: facets,
+            handlers.listControls.postMessage(JSON.stringify({ sortTitle: sortTitle, sorts: sorts, chips: chips, facets: facets, takesFormat: takesFormat, storeSale: storeSale,
               page: current, pages: last, layout: other ? { title: other.title, href: other.href } : null }));
           };
           window.dekuSendControls();
+          // Going back to this page restores it as it was without running this script again: send the controls then too.
+          window.addEventListener('pageshow', function (e) { if (e.persisted) window.dekuSendControls(); });
         })();
         """#, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
 }
@@ -399,6 +587,10 @@ struct ListControls: Decodable, Equatable {
     let sorts: [Choice]
     let chips: [Chip]
     let facets: [Facet]
+    /// The page offers the site's Format filter (so it takes the app's format).
+    var takesFormat: Bool?
+    /// A store's own sales (see `WebPage.hiddenFacets`).
+    var storeSale: Bool?
     /// The other layout (list or grid) to switch to.
     var layout: Choice?
     /// The page shown and the number of pages (0 when the list has no page links).
@@ -410,4 +602,145 @@ struct ListControls: Decodable, Equatable {
 enum ControlPanel: String, Identifiable {
     case sort, filters, format
     var id: String { rawValue }
+}
+
+
+extension SiteChrome {
+    /// A box photo narrower than its grid frame (Switch 2 cases) gets a blurred copy of itself behind it, filling the
+    /// frame, like the site's Switch photos already have.
+    static let backdropScript = WKUserScript(source: #"""
+        (function () {
+          var style = document.createElement('style');
+          style.textContent = '.deku-backdrop-frame{position:relative !important;overflow:hidden !important;isolation:isolate}'
+            + '.deku-backdrop{position:absolute;inset:0;z-index:-1;background-size:cover;background-position:center;'
+            + 'filter:blur(12px) saturate(1.1);transform:scale(1.25);pointer-events:none}';
+          (document.head || document.documentElement).appendChild(style);
+          var check = function (img) {
+            var wrapper = img.closest('.img-wrapper');
+            if (!wrapper || !img.naturalWidth || !img.naturalHeight) return;
+            var source = img.currentSrc || img.src;
+            var old = wrapper.querySelector(':scope > .deku-backdrop');
+            if (img.naturalWidth / img.naturalHeight >= 0.68 || !source) {
+              if (old) old.remove();
+              wrapper.classList.remove('deku-backdrop-frame');
+              return;
+            }
+            if (old && old.getAttribute('data-src') === source) return;
+            var backdrop = old || document.createElement('div');
+            backdrop.className = 'deku-backdrop';
+            backdrop.setAttribute('data-src', source);
+            backdrop.style.backgroundImage = 'url(' + JSON.stringify(source) + ')';
+            if (!old) wrapper.insertBefore(backdrop, wrapper.firstChild);
+            wrapper.classList.add('deku-backdrop-frame');
+          };
+          // Cards are copied when platform lists merge, which drops per-image listeners, so loads are caught for the
+          // whole page and every card is looked at again when the list changes.
+          document.addEventListener('load', function (e) {
+            if (e.target.tagName === 'IMG' && e.target.closest('.browse-cards.view-grid')) check(e.target);
+          }, true);
+          var scan = function () {
+            document.querySelectorAll('.browse-cards.view-grid .img-wrapper img').forEach(function (img) {
+              if (img.complete) check(img);
+            });
+          };
+          var pending = false;
+          var start = function () {
+            scan();
+            new MutationObserver(function (records) {
+              // Only the app's own backdrop changes: nothing to look at.
+              if (pending || records.every(function (r) {
+                return [].every.call(r.addedNodes, function (n) { return n.className === 'deku-backdrop'; })
+                  && [].every.call(r.removedNodes, function (n) { return n.className === 'deku-backdrop'; });
+              })) return;
+              pending = true;
+              requestAnimationFrame(function () { pending = false; scan(); });
+            }).observe(document.body, { childList: true, subtree: true });
+          };
+          if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+        })();
+        """#, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+}
+
+extension SiteChrome {
+    /// A game opened from a list narrowed to stores shows only those stores' rows in its price table (all of them if
+    /// none of the stores has the game). The stores go with the game's address in the tab's session, so going back
+    /// to the game or reloading it keeps them.
+    static let storeFocusScript = WKUserScript(source: #"""
+        (function () {
+          var key = function (path) { return 'deku-stores:' + path; };
+          // The site's store names (as its price table shows them), by filter value, from any Store filter seen.
+          // Names compare by their letters and digits only (the site's chips carry an icon after the name).
+          var norm = function (s) { return (s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+          var names = { amazon: 'amazoncom', bestbuy: 'bestbuy', gamestop: 'gamestop', target: 'target', walmart: 'walmart',
+                         eshop: 'nintendoeshop', playstation_us: 'playstationstore', microsoft_us: 'microsoftstore',
+                         ps_direct: 'playstationdirect', my_nintendo_store_us: 'nintendostore', limitedrun: 'limitedrungames' };
+          try {
+            var saved = JSON.parse(sessionStorage.getItem('deku-store-names') || '{}');
+            Object.keys(saved).forEach(function (k) { if (norm(saved[k])) names[k] = norm(saved[k]); });
+          } catch (e) {}
+          var text = function (el) { return el.textContent.replace(/\s+/g, ' ').trim(); };
+          var learn = function () {
+            var changed = false;
+            var note = function (value, name) {
+              name = norm(name);
+              if (value && name && names[value] !== name) { names[value] = name; changed = true; }
+            };
+            // The Store filter's choices (shown while no store is chosen).
+            document.querySelectorAll('.search-left .search-facet.card').forEach(function (card) {
+              var head = card.querySelector('.card-header');
+              if (!head || text(head) !== 'Store') return;
+              card.querySelectorAll('a.search-facet-item').forEach(function (a) {
+                note(new URL(a.href, location.href).searchParams.get('filter[store]'), text(a).replace(/\s*\d[\d,]*$/, ''));
+              });
+            });
+            // The chosen store, from its "Store: ..." chip.
+            document.querySelectorAll('.search-left a.search-left-item').forEach(function (a) {
+              var m = /^Store:\s*([^-]+)/.exec(text(a));
+              if (m) note(new URLSearchParams(location.search).get('filter[store]'), m[1].trim());
+            });
+            if (changed) try { sessionStorage.setItem('deku-store-names', JSON.stringify(names)); } catch (e) {}
+          };
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', learn); else learn();
+          document.addEventListener('click', function (e) {
+            var a = e.target.closest && e.target.closest("a[href*='/items/']");
+            if (!a) return;
+            var path = new URL(a.getAttribute('href'), location.href).pathname;
+            if (!/^\/items\/[^\/]+\/?$/.test(path)) return;
+            learn();
+            var here = new URLSearchParams(location.search).get('filter[store]');
+            var stores = (here ? [here] : []).concat(window.dekuMergeStores || []);
+            var chosen = stores.map(function (v) { return names[v]; }).filter(Boolean);
+            try {
+              if (chosen.length) sessionStorage.setItem(key(path), JSON.stringify(chosen));
+              else sessionStorage.removeItem(key(path));
+            } catch (err) {}
+          }, true);
+          if (!/^\/items\/[^\/]+\/?$/.test(location.pathname)) return;
+          var chosen;
+          try { chosen = JSON.parse(sessionStorage.getItem(key(location.pathname)) || 'null'); } catch (e) {}
+          if (!chosen || !chosen.length) return;
+          chosen = chosen.map(norm);
+          var at = function (row) {
+            return Array.prototype.some.call(row.querySelectorAll('img'), function (img) { return chosen.indexOf(norm(img.alt)) >= 0; });
+          };
+          var apply = function () {
+            var table = document.querySelector('table.item-price-table');
+            if (!table) return;
+            var rows = Array.prototype.slice.call(table.rows);
+            if (!rows.some(function (r) { return r.cells.length >= 3 && at(r); })) return;
+            // A store's row and the notes under it (one-cell rows) go together.
+            var keep = true;
+            rows.forEach(function (r) {
+              if (r.cells.length >= 3) keep = at(r);
+              var display = keep ? '' : 'none';
+              if (r.style.display !== display) r.style.display = display;
+            });
+          };
+          var start = function () {
+            apply();
+            new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });
+          };
+          if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+        })();
+        """#, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
 }

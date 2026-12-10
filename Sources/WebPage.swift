@@ -43,11 +43,11 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     @Published var searchDraft = ""
     /// Bumped when a recent search is sent to the field to be changed (its text is `searchDraft`).
     @Published var searchPrefill = 0
-    private var settleTask: Task<Void, Never>?
     private var watchers: [NSKeyValueObservation] = []
     private var lastOffset: CGFloat = 0
     private var travel: CGFloat = 0
-    private var pendingTarget: CGFloat?
+    /// Until when bars brought back by hand mid-page stay full size while the page scrolls.
+    private var heldUntil = Date.distantPast
     private var shownURL: URL?
     private var opening: (() -> Void)?
     private var openingCommitted = false
@@ -66,6 +66,17 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         AdBlock.apply(to: config.userContentController)
+        config.userContentController.addUserScript(WKUserScript(source: """
+            (function () {
+              var set = function () {
+                var m = document.querySelector('meta[name=viewport]');
+                if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
+                m.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
+              };
+              set();
+              document.addEventListener('DOMContentLoaded', set);
+            })();
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.addUserScript(SiteChrome.styleScript)
         config.userContentController.addUserScript(SiteChrome.promoScript)
         config.userContentController.addUserScript(SiteChrome.menuScript)
@@ -74,6 +85,8 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         config.userContentController.addUserScript(SiteChrome.alsoAvailableScript)
         config.userContentController.addUserScript(SiteChrome.controlsScript)
         config.userContentController.addUserScript(SiteChrome.gameFlyScript)
+        config.userContentController.addUserScript(SiteChrome.backdropScript)
+        config.userContentController.addUserScript(SiteChrome.storeFocusScript)
         web = InsetWebView(frame: .zero, configuration: config)
         // Until the site paints, show the app's own background instead of white.
         web.isOpaque = false
@@ -82,6 +95,10 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         web.underPageBackgroundColor = .systemBackground
         // The bars' room is kept by hand (see `fitUnderBars`), so pinned rows know exactly where the top bar ends.
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        // The view is locked like an app's: no pinch or double-tap zoom.
+        web.scrollView.minimumZoomScale = 1
+        web.scrollView.maximumZoomScale = 1
+        web.scrollView.bouncesZoom = false
         super.init()
         web.navigationDelegate = self
         web.onSafeArea = { [weak self] in self?.fitUnderBars() }
@@ -112,40 +129,32 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         web.load(URLRequest(url: FormatURL.setting(choice.format, on: root)))
     }
 
-    /// Shrinks the bars when the page is scrolled down by hand a short way and grows them when it is scrolled up, after a
-    /// short pause, each with the same smooth animation the bars use at the ends of the page. The top and the end of the
-    /// page always show them in full (the bounce past either end isn't scrolling).
+    /// Shrinks the bars as soon as the page is scrolled by hand (either way) and keeps them small until the scroll reaches
+    /// the top or the end of the page, which grow them back to full size.
     private func scrolled(to y: CGFloat, end: CGFloat, byUser: Bool) {
         let delta = y - lastOffset
         lastOffset = y
         if y < 40 || y > end - 40 { travel = 0; settle(to: 0); return }
         // A jump of many points is the page being moved (a new page, the bars changing size), not a finger.
         guard byUser, delta != 0, abs(delta) < 60 else { return }
-        if (delta > 0) != (travel > 0) { travel = 0; pendingTarget = nil; settleTask?.cancel() }
-        travel += delta
-        let target: CGFloat? = travel > 40 ? 1 : travel < -40 ? 0 : nil
-        // The bars wait a moment before they move: a scroll that turns back in the meantime leaves them as they are.
-        guard let target, target != barProgress, target != pendingTarget else { return }
-        pendingTarget = target
-        settleTask?.cancel()
-        settleTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled, let self else { return }
-            self.pendingTarget = nil
-            self.settle(to: target)
-        }
+        travel += abs(delta)
+        // A few points of travel first, so a tap's jitter doesn't shrink them.
+        // Bars brought back by hand stay a moment before scrolling shrinks them again.
+        if travel > 12, Date() >= heldUntil { settle(to: 1) }
     }
 
     private func settle(to target: CGFloat) {
-        settleTask?.cancel()
-        pendingTarget = nil
+        if target == 0 { travel = 0 }
         guard barProgress != target else { return }
         barSettling = true
         barProgress = target
     }
 
     /// Brings the bars back to full size.
-    func showBars() { settle(to: 0) }
+    func showBars() {
+        heldUntil = Date().addingTimeInterval(1)
+        settle(to: 0)
+    }
 
     /// Shows the page in the chosen format, if it takes one and isn't already in it. The new address replaces the
     /// current history entry, so the format acts as a filter: swiping back leaves the page instead of stepping
@@ -179,9 +188,11 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         controlsSent = true
         if let page = controls.page, let pages = controls.pages, pages > 1, page >= 1 { paging = (page, pages) } else { paging = nil }
         let path = web.url?.path ?? ""
-        for facet in controls.facets where facet.form < 0 && !facet.items.isEmpty {
-            if facetCache[path + "|" + facet.title] == nil { facetOrder[path, default: []].append(facet.title) }
-            facetCache[path + "|" + facet.title] = facet
+        if controls.takesFormat == true { FormatURL.learn(path) }
+        mergeChoices()
+        for facet in controls.facets {
+            if !(facetOrder[path] ?? []).contains(facet.title) { facetOrder[path, default: []].append(facet.title) }
+            if facet.form < 0 && !facet.items.isEmpty { facetCache[path + "|" + facet.title] = facet }
         }
     }
 
@@ -191,23 +202,19 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         let path = web.url?.path ?? ""
         var rows: [(ListControls.Facet, ListControls.Chip?)] = []
         var seen = Set<String>()
-        for title in facetOrder[path] ?? [] {
+        let hidden = hiddenFacets
+        for title in facetOrder[path] ?? [] where !hidden.contains(title) {
             if let chip = controls.chips.first(where: { $0.label == title }), let cached = facetCache[path + "|" + title] {
                 rows.append((cached, chip)); seen.insert(title)
             } else if let present = controls.facets.first(where: { $0.title == title }) {
                 rows.append((present, nil)); seen.insert(title)
+            } else if let cached = facetCache[path + "|" + title] {
+                // In use without the site showing it (or a choice for it): still offered, so it can be changed.
+                rows.append((cached, nil)); seen.insert(title)
             }
         }
-        for facet in controls.facets where !seen.contains(facet.title) { rows.append((facet, nil)) }
-        // After Platform (and the sheet's Format): Genre, Critic score, then Price.
-        var anchor = rows.firstIndex { $0.0.title == "Platform" } ?? -1
-        for title in ["Genre", "Critic score", "Price"] {
-            guard let index = rows.firstIndex(where: { $0.0.title == title }) else { continue }
-            let row = rows.remove(at: index)
-            if index < anchor { anchor -= 1 }
-            anchor += 1
-            rows.insert(row, at: anchor)
-        }
+        for facet in controls.facets where !seen.contains(facet.title) && !hidden.contains(facet.title) { rows.append((facet, nil)) }
+        rows = FilterOrder.arranged(rows) { $0.0.title }
         return rows
     }
 
@@ -228,7 +235,8 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         let bottom = web.safeAreaInsets.bottom + 4 + 64 + 12 + (paging == nil ? 0 : 60)
         scroll.contentInset.bottom = bottom
         scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: topBarBottom, left: 0, bottom: bottom, right: 0)
-        web.evaluateJavaScript("document.documentElement.style.setProperty('--deku-top', '\(Int(topBarBottom.rounded()))px')")
+        web.evaluateJavaScript("document.documentElement.style.setProperty('--deku-top', '\(Int(topBarBottom.rounded()))px');"
+            + "document.documentElement.style.setProperty('--deku-bottom', '\(Int(bottom.rounded()))px')")
     }
 
     /// Opens another page of the list on screen.
@@ -249,6 +257,63 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         items.append(URLQueryItem(name: key, value: value))
         parts.queryItems = items
         if let target = parts.url { replace(target) }
+    }
+
+    static let platformKey = "filter[platform]"
+    static let storeKey = "filter[store]"
+    /// The groups that take several choices at once, and their filters.
+    static let multiKeys = ["Platform": platformKey, "Store": storeKey]
+
+    /// Choices made together on a list, by filter: the site's own filter has the first, and the others' lists are merged in.
+    @Published private var chosenSets: [String: PlatformSet] = [:]
+
+    /// The values chosen for a filter on the list on screen, in the site's order.
+    func values(of key: String) -> [String] {
+        guard let url, let first = FormatURL.value(of: key, in: url) else { return [] }
+        if let set = chosenSets[key], set.path == url.path, set.values.first == first { return set.values }
+        return [first]
+    }
+
+    var platforms: [String] { values(of: Self.platformKey) }
+
+    /// Chooses several values for a filter at once (none clears it).
+    func setValues(_ values: [String], of key: String) {
+        guard let url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        var items = parts.queryItems ?? []
+        items.removeAll { $0.name == key || $0.name == "page" }
+        if let first = values.first { items.append(URLQueryItem(name: key, value: first)) }
+        parts.queryItems = items.isEmpty ? nil : items
+        chosenSets[key] = values.count > 1 ? PlatformSet(path: url.path, values: values) : nil
+        if let target = parts.url { replace(target) }
+    }
+
+    /// The Store filter has no place on a store's own sales (unless several stores are chosen there).
+    var hiddenFacets: Set<String> {
+        controls?.storeSale == true && values(of: Self.storeKey).count <= 1 ? ["Store"] : []
+    }
+
+    /// The choices in use that the filter sheet shows.
+    var chips: [ListControls.Chip] {
+        let hidden = hiddenFacets
+        return (controls?.chips ?? []).filter { !hidden.contains($0.label) }
+    }
+
+    /// Merges the lists of the other chosen combinations (platforms × stores) into the page, if there are any.
+    private func mergeChoices() {
+        var variants: [[String: String]] = [[:]]
+        for key in [Self.platformKey, Self.storeKey] {
+            let chosen = values(of: key)
+            guard chosen.count > 1 else { continue }
+            variants = variants.flatMap { v in chosen.map { v.merging([key: $0]) { $1 } } }
+        }
+        // The page itself is the first of each.
+        let firsts = Dictionary(uniqueKeysWithValues: [Self.platformKey, Self.storeKey].compactMap { key in
+            values(of: key).first.map { (key, $0) }
+        })
+        let extra = variants.filter { v in !v.isEmpty && !v.allSatisfy { firsts[$0.key] == $0.value } }
+        guard !extra.isEmpty, let data = try? JSONSerialization.data(withJSONObject: extra, options: .sortedKeys),
+              let json = String(data: data, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.dekuMerge && window.dekuMerge(\(json))")
     }
 
     /// A link from the sort or filter sheets. The filter sheet stays open for the next change; the sort sheet closes.
@@ -440,8 +505,8 @@ final class WebPage: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         waitingForControls = true
         problem = nil
         rowMissing = false
-        settleTask?.cancel()
-        pendingTarget = nil
+        travel = 0
+        heldUntil = .distantPast
         barSettling = false
         barProgress = 0
         fitUnderBars()
@@ -522,4 +587,10 @@ final class InsetWebView: WKWebView {
         super.safeAreaInsetsDidChange()
         onSafeArea?()
     }
+}
+
+/// Values chosen together for one filter on one list (see `WebPage.values(of:)`).
+struct PlatformSet: Equatable {
+    let path: String
+    let values: [String]
 }

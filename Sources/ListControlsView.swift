@@ -74,7 +74,7 @@ struct FiltersSheet: View {
         NavigationStack(path: $path) {
             Form {
                 let controls = page.controls
-                let chips = controls?.chips ?? []
+                let chips = page.chips
                 if !chips.isEmpty || format.inUse {
                     Section("In use") {
                         if let chosen = format, chosen != .all {
@@ -89,7 +89,7 @@ struct FiltersSheet: View {
                         ForEach(chips) { chip in
                             Button { page.go(chip.href) } label: {
                                 HStack {
-                                    Text("\(chip.label): \(chip.value)").foregroundStyle(.primary)
+                                    Text("\(chip.label): \(chosenTitles(chip.label) ?? chip.value)").foregroundStyle(.primary)
                                     Spacer()
                                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                                 }
@@ -107,7 +107,7 @@ struct FiltersSheet: View {
                             HStack {
                                 Text(row.facet.title)
                                 Spacer()
-                                if let current = row.current { Text(current.value).foregroundStyle(.secondary).lineLimit(1) }
+                                if let detail = detail(of: row) { Text(detail).foregroundStyle(.secondary).lineLimit(1) }
                             }
                         }
                     }
@@ -126,6 +126,20 @@ struct FiltersSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// The names chosen in a group that takes several (Platform, Store), when there is the group to name them from.
+    private func chosenTitles(_ title: String) -> String? {
+        guard let key = WebPage.multiKeys[title],
+              let facet = page.facetRows.first(where: { $0.facet.title == title })?.facet else { return nil }
+        let chosen = Set(page.values(of: key))
+        let titles = facet.items.filter { $0.key == key && $0.value.map(chosen.contains) == true }.map(\.title)
+        return titles.isEmpty ? nil : titles.joined(separator: ", ")
+    }
+
+    /// What a row shows on the right: the choice in use (every chosen one for Platform and Store).
+    private func detail(of row: (facet: ListControls.Facet, current: ListControls.Chip?)) -> String? {
+        chosenTitles(row.facet.title) ?? row.current?.value
     }
 
     /// The facets with typed values.
@@ -158,6 +172,27 @@ struct FiltersSheet: View {
                 }
             }
             .navigationTitle("Format")
+            .navigationBarTitleDisplayMode(.inline)
+        } else if let row, let key = WebPage.multiKeys[title], row.facet.items.contains(where: { $0.key == key }) {
+            // Several platforms (or stores) can be chosen at once; the sheet stays on the list while they are.
+            let chosen = page.values(of: key)
+            let values = row.facet.items.filter { $0.key == key }.compactMap(\.value)
+            List {
+                ForEach(row.facet.items.filter { $0.key == key }) { item in
+                    let on = item.value.map(chosen.contains) == true
+                    Button {
+                        guard let value = item.value else { return }
+                        page.setValues(values.filter { $0 == value ? !on : chosen.contains($0) }, of: key)
+                    } label: {
+                        HStack {
+                            Text(item.title).foregroundStyle(.primary)
+                            Spacer()
+                            if on { Image(systemName: "checkmark").foregroundStyle(Theme.blue) }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
         } else if row != nil || fields != nil {
             Form {

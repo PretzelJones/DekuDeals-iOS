@@ -1,4 +1,5 @@
 import Combine
+import PhotosUI
 import SwiftUI
 
 /// The tabs of the official Deku Deals app's bottom bar, each a page on the site.
@@ -250,6 +251,8 @@ private struct AccountSheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
+                    ProfilePictureRow()
+                        .padding(.bottom, 10)
                     Toggle(isOn: $gameFly) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("GameFly")
@@ -345,10 +348,9 @@ private struct TopBar: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Deku Deals home")
             HStack {
-                if showsFormat { formatPill }
                 Spacer()
                 Button(action: account) {
-                    Image(systemName: "person.crop.circle").font(.system(size: page.compact ? 20 : 26)).foregroundStyle(Theme.blue)
+                    ProfileIcon(size: page.compact ? 22 : 30)
                         .frame(width: 44, height: page.compact ? 32 : 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -357,32 +359,6 @@ private struct TopBar: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, page.compact ? 2 : 4)
-    }
-
-    /// The pill is only on lists without their own row of controls (whose Filters offer the format). A game's page
-    /// takes the format of the page it was opened from; home, search and the other pages ignore it.
-    private var showsFormat: Bool {
-        guard let url = page.url else { return false }
-        return FormatURL.isList(url) && page.rowMissing
-    }
-
-    /// The current format, as a small button that opens the three choices.
-    private var formatPill: some View {
-        Menu {
-            Picker("Format", selection: $choice.format) {
-                ForEach(Format.allCases) { Text($0.title).tag($0) }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Text(choice.format.title).font(.subheadline.weight(.semibold))
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Theme.blue, in: Capsule())
-        }
-        .accessibilityLabel("Format: \(choice.format.title)")
     }
 }
 
@@ -497,8 +473,8 @@ private struct ControlsRow: View {
             if !controls.sorts.isEmpty {
                 pill("Sort: \(controls.sortTitle)", chevron: true, wide: true) { page.panel = .sort }
             }
-            if !controls.chips.isEmpty || !controls.facets.isEmpty || page.url.flatMap(FormatURL.format(of:)) != nil {
-                let count = controls.chips.count + (page.url.flatMap(FormatURL.format(of:)).inUse ? 1 : 0)
+            if !page.chips.isEmpty || !controls.facets.isEmpty || page.url.flatMap(FormatURL.format(of:)) != nil {
+                let count = page.chips.count + (page.url.flatMap(FormatURL.format(of:)).inUse ? 1 : 0)
                 pill(count == 0 ? "Filters" : "Filters · \(count)", on: count > 0) {
                     page.panel = .filters
                 }
@@ -585,6 +561,86 @@ private struct BrowseMenu: View {
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }
                 }
+            }
+        }
+    }
+}
+
+/// The profile picture chosen in the account sheet, kept on this device and shown in the top bar.
+@MainActor
+final class ProfilePicture: ObservableObject {
+    static let shared = ProfilePicture()
+    @Published private(set) var image: UIImage?
+
+    private static var file: URL {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("profile.jpg")
+    }
+
+    private init() { image = UIImage(contentsOfFile: Self.file.path) }
+
+    /// Keeps a picture, made square and small enough for an icon.
+    func set(_ picked: UIImage) {
+        let side = min(picked.size.width, picked.size.height)
+        let crop = CGRect(x: (picked.size.width - side) / 2, y: (picked.size.height - side) / 2, width: side, height: side)
+        let target = CGSize(width: 240, height: 240)
+        let square = UIGraphicsImageRenderer(size: target).image { _ in
+            picked.draw(in: CGRect(x: -crop.minX * target.width / side, y: -crop.minY * target.height / side,
+                                   width: picked.size.width * target.width / side, height: picked.size.height * target.height / side))
+        }
+        try? square.jpegData(compressionQuality: 0.85)?.write(to: Self.file, options: .atomic)
+        image = square
+    }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: Self.file)
+        image = nil
+    }
+}
+
+/// The profile picture in a circle, or the generic account symbol when there is none.
+struct ProfileIcon: View {
+    @ObservedObject private var picture = ProfilePicture.shared
+    let size: CGFloat
+
+    var body: some View {
+        if let image = picture.image {
+            Image(uiImage: image).resizable().scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Theme.blue, lineWidth: 1.5))
+        } else {
+            Image(systemName: "person.crop.circle").font(.system(size: size * 0.9)).foregroundStyle(Theme.blue)
+        }
+    }
+}
+
+/// The account sheet's row for choosing (or removing) the profile picture from the photo library.
+private struct ProfilePictureRow: View {
+    @ObservedObject private var picture = ProfilePicture.shared
+    @State private var item: PhotosPickerItem?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ProfileIcon(size: 44)
+            Text("Profile picture")
+            Spacer()
+            PhotosPicker(selection: $item, matching: .images) {
+                Text(picture.image == nil ? "Choose" : "Change")
+            }
+            if picture.image != nil {
+                Button("Remove", role: .destructive) { picture.remove() }
+                    .padding(.leading, 8)
+            }
+        }
+        .onChange(of: item) { _, picked in
+            guard let picked else { return }
+            Task {
+                if let data = try? await picked.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                    picture.set(image)
+                }
+                item = nil
             }
         }
     }

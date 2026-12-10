@@ -34,8 +34,20 @@ final class FormatURLTests: XCTestCase {
         XCTAssertNil(FormatURL.redirect(url("/wishlist"), chosen: .all))
     }
 
-    func testSearchShowsEveryFormat() {
-        XCTAssertNil(FormatURL.redirect(url("/search?q=the+quarry"), chosen: .physical))
-        XCTAssertEqual(FormatURL.setting(.physical, on: url("/search?q=x")), url("/search?q=x"))
+    func testSearchTakesTheFormat() {
+        XCTAssertEqual(FormatURL.setting(.physical, on: url("/search?q=x")).absoluteString,
+                       "https://www.dekudeals.com/search?q=x&filter%5Bformat%5D=physical")
+        XCTAssertEqual(FormatURL.format(of: url("/search?q=x")), .all)
+    }
+
+    func testFilterOrder() {
+        let site = ["Type", "Platform", "Store", "Discount", "Price", "Demo", "Multiplayer", "Genre", "Community rating",
+                    "Critic score", "Language", "ESRB Rating", "Exclude"]
+        XCTAssertEqual(FilterOrder.arranged(site) { $0 },
+                       ["Type", "Platform", "Critic score", "Store", "Price", "Genre", "Discount", "Demo", "Multiplayer",
+                        "Community rating", "Language", "ESRB Rating", "Exclude"])
+        let dlc = ["Platform", "Store", "Discount", "Price", "Multiplayer", "Genre", "Critic score"]
+        XCTAssertEqual(FilterOrder.arranged(dlc) { $0 }, ["Platform", "Critic score", "Store", "Price", "Genre", "Discount", "Multiplayer"])
+        XCTAssertEqual(FilterOrder.arranged(["Price", "Critic score", "Genre", "Store"]) { $0 }, ["Critic score", "Store", "Price", "Genre"])
     }
 }

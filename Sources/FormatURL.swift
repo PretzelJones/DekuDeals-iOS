@@ -22,16 +22,31 @@ extension Optional<Format> {
 enum FormatURL {
     static let listParameter = "filter[format]"
     static let itemParameter = "format"
-    /// Pages whose lists take `filter[format]` (checked on the site). Search is left out on purpose: like the official
-    /// app, it shows every format (the site's Physical filter would hide everything but Switch games).
-    private static let listPaths: Set<String> = ["/games", "/wishlist", "/hottest", "/recent-drops"]
+    /// Pages whose lists take `filter[format]` (checked on the site), Search included.
+    private static let listPaths: Set<String> = allFormatsPaths.union(["/wishlist", "/search"])
 
-    /// Lists that show every format's games (the wishlist is the user's own list and needs no switch).
-    private static let allFormatsPaths: Set<String> = ["/games", "/hottest", "/recent-drops"]
+    /// Lists that show every format's games (the wishlist is the user's own list and needs no switch): the Browse lists,
+    /// which all share the same filters on the site.
+    private static let allFormatsPaths: Set<String> = [
+        "/games", "/hottest", "/recent-drops", "/bang-for-your-buck", "/ending-soon", "/most-wanted", "/upcoming-releases",
+        "/recently-released", "/top-rated", "/highest-rated", "/staff-picks", "/deepest-discounts", "/newest-listings",
+        "/switch-2-upgrades", "/dlc",
+    ]
     private static let allFormats = "include[all_formats]"
     private static let allPlatforms = "include[all_platforms]"
 
-    static func isList(_ url: URL) -> Bool { listPaths.contains(url.path) }
+    /// Other lists found to offer the site's Format filter (Recommended for you, ...), remembered between launches.
+    private static let learnedKey = "formatListPaths"
+    private static var learned: Set<String> = Set(UserDefaults.standard.stringArray(forKey: learnedKey) ?? [])
+
+    /// Notes that a page takes the format.
+    static func learn(_ path: String) {
+        guard path != "/", !path.hasPrefix("/search"), !path.hasPrefix("/items/"), !listPaths.contains(path), !learned.contains(path) else { return }
+        learned.insert(path)
+        UserDefaults.standard.set(Array(learned), forKey: learnedKey)
+    }
+
+    static func isList(_ url: URL) -> Bool { listPaths.contains(url.path) || learned.contains(url.path) }
 
     /// The same list with every format's games included and only the account's platforms.
     private static func includingAllFormats(_ url: URL) -> URL {
@@ -99,12 +114,29 @@ enum FormatURL {
         return raw.removingPercentEncoding ?? raw
     }
 
-    private static func value(of key: String, in url: URL) -> String? {
+    static func value(of key: String, in url: URL) -> String? {
         for item in rawItems(of: url) where name(of: item) == key {
             let parts = item.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2 else { return "" }
             return String(parts[1]).removingPercentEncoding ?? String(parts[1])
         }
         return nil
+    }
+}
+
+enum FilterOrder {
+    /// The groups in the order the sheet shows them: Platform, (the sheet's Format), Critic score, Store, Price, Genre, then the
+    /// rest as the site has them.
+    static func arranged<T>(_ items: [T], title: (T) -> String) -> [T] {
+        var rows = items
+        var anchor = rows.firstIndex { title($0) == "Platform" } ?? -1
+        for name in ["Critic score", "Store", "Price", "Genre"] {
+            guard let index = rows.firstIndex(where: { title($0) == name }) else { continue }
+            let row = rows.remove(at: index)
+            if index < anchor { anchor -= 1 }
+            anchor += 1
+            rows.insert(row, at: anchor)
+        }
+        return rows
     }
 }
